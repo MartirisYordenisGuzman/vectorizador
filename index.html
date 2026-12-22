@@ -37,7 +37,19 @@
 
   /* ---------- editor */
   #editor { position:fixed; inset:0; background:repeating-conic-gradient(#eceef1 0 25%, #fff 0 50%) 0 0/20px 20px; overflow:hidden; }
-  #stage { position:absolute; inset:0; cursor:grab; touch-action:none; }
+  #stage { position:absolute; inset:40px 0 0; cursor:grab; touch-action:none; }
+  #tabbar { position:absolute; left:0; right:0; top:0; height:40px; display:flex; align-items:center; gap:4px; padding:0 8px; background:#f1f2f5; border-bottom:1px solid var(--line); z-index:6; overflow-x:auto; }
+  .tab { display:flex; align-items:center; gap:7px; height:30px; padding:0 4px 0 6px; max-width:210px; border:1px solid transparent; border-radius:8px; background:none; color:#374151; flex:none; }
+  .tab:hover { background:#e6e8ed; }
+  .tab[aria-selected=true] { background:#fff; border-color:var(--line); box-shadow:0 1px 2px #0000000f; }
+  .tab img { width:22px; height:22px; object-fit:contain; border-radius:4px; background:#fff; }
+  .tab .tn { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; }
+  .tab .spin { width:12px; height:12px; border:2px solid var(--acc-soft); border-top-color:var(--acc); border-radius:50%; animation:spin .8s linear infinite; flex:none; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  .tab .tx { display:grid; place-items:center; width:20px; height:20px; border-radius:5px; color:var(--dim); }
+  .tab .tx:hover { background:#d9dce3; color:#111; }
+  #tabNew { display:flex; align-items:center; gap:6px; height:30px; padding:0 10px; border:0; border-radius:8px; background:none; color:var(--acc); font-weight:500; flex:none; }
+  #tabNew:hover { background:var(--acc-soft); }
   #stage.act { cursor:pointer; }
   #view { position:absolute; left:0; top:0; transform-origin:0 0; }
   #view > * { position:absolute; inset:0; width:100%; height:100%; }
@@ -52,16 +64,15 @@
   .cap { position:absolute; transform:translateX(-50%); font-size:14px; color:#374151; pointer-events:none; white-space:nowrap; z-index:1; }
 
   .float { position:absolute; background:var(--card); box-shadow:var(--shadow); z-index:5; }
-  #toolbar { left:0; top:0; border-radius:0 0 12px 0; padding:8px 10px; display:flex; gap:8px; align-items:center; }
+  #toolbar { left:0; top:40px; border-radius:0 0 12px 0; padding:8px 10px; display:flex; gap:8px; align-items:center; }
   .seg { display:inline-flex; gap:4px; }
   .seg button, .tbtn { border:1px solid var(--line); background:#fff; border-radius:7px; padding:6px 11px; }
   .seg button[aria-pressed=true] { border-color:var(--acc); background:var(--acc-soft); color:var(--acc); }
   .tbtn.icon { padding:6px; border:0; color:var(--acc); background:none; border-radius:7px; }
   .tbtn.icon:hover { background:var(--acc-soft); }
   .dl { display:inline-flex; gap:8px; align-items:center; border:0; border-radius:8px; padding:8px 14px; background:var(--go); color:#fff; font-weight:600; }
-  #close { right:0; top:0; border-radius:0 0 0 12px; padding:12px; border:0; color:var(--acc); }
 
-  #side { left:0; top:52px; width:284px; max-height:calc(100% - 52px); border-radius:0 12px 12px 0; display:flex; flex-direction:column; }
+  #side { left:0; top:92px; width:284px; max-height:calc(100% - 92px); border-radius:0 12px 12px 0; display:flex; flex-direction:column; }
   #side.collapsed { width:auto; }
   #side.collapsed .sbody, #side.collapsed .sfoot, #side.collapsed h2, #side.collapsed .back { display:none; }
   .shead { display:flex; align-items:center; gap:8px; padding:12px 14px 4px 16px; flex-wrap:wrap; }
@@ -213,6 +224,10 @@
 
 <!-- ================= editor ================= -->
 <div id="editor" hidden>
+  <div id="tabbar" role="tablist" aria-label="Imágenes abiertas">
+    <div id="tabs" style="display:contents"></div>
+    <button id="tabNew" title="Abrir otra imagen (⌘O); también puedes soltarla o pegarla aquí"><svg class="i" style="width:16px;height:16px"><use href="#i-up"/></svg>Abrir imagen</button>
+  </div>
   <div id="stage">
     <div id="view">
       <img id="orig" alt="Imagen original" draggable="false">
@@ -236,7 +251,6 @@
     <button class="tbtn icon" id="z1" title="Tamaño real 1:1" aria-label="1:1"><svg class="i"><use href="#i-one"/></svg></button>
     <button class="dl" id="dlTop"><svg class="i" style="width:16px;height:16px"><use href="#i-dl"/></svg>Descargar</button>
   </div>
-  <button class="float" id="close" title="Cerrar y subir otra imagen" aria-label="Cerrar"><svg class="i" style="width:26px;height:26px"><use href="#i-x"/></svg></button>
 
   <aside class="float" id="side">
     <div class="shead">
@@ -467,7 +481,7 @@
 </div>
 
 <div id="toast" role="status" hidden></div>
-<input type="file" id="file" accept="image/*" hidden>
+<input type="file" id="file" accept="image/*" multiple hidden>
 
 <script>
 const $ = id => document.getElementById(id);
@@ -490,20 +504,60 @@ const rgbOf = h => [1, 3, 5].map(k => parseInt(h.slice(k, k + 2), 16));
 const dist2 = (a, b) => rgbOf(a).reduce((s, v, k) => s + (v - rgbOf(b)[k]) ** 2, 0);
 
 // ---------- carga
-const setFile = f => {
-  if (!f || !f.type.startsWith("image/")) return toast("Ese archivo no es una imagen");
-  file = f; name = (f.name || "imagen").replace(/\.\w+$/, "");
-  $("home").hidden = true; $("editor").hidden = false;
-  $("orig").onload = () => { doc = null; fit(); vectorize(); };
-  $("orig").src = URL.createObjectURL(f);
-};
-$("pick").onclick = () => $("file").click();
-$("file").onchange = e => { setFile(e.target.files[0]); e.target.value = ""; };
+// cada pestaña guarda su imagen, su resultado y su historial; los ajustes de la izquierda son comunes
+let tabs = [], cur = null;
+const saveTab = () => cur && Object.assign(cur, { file, name, doc, edits, past, future });
+function openFiles(list) {
+  const imgs = [...list].filter(f => f.type.startsWith("image/"));
+  if (!imgs.length) return list.length && toast("Ese archivo no es una imagen");
+  for (const f of imgs) {
+    const t = { file: f, name: (f.name || "imagen").replace(/\.\w+$/, ""), url: URL.createObjectURL(f),
+                doc: null, edits: EMPTY(), past: [], future: [], busy: 0 };
+    tabs.push(t); activate(t);
+  }
+}
+function activate(t) {
+  if (t === cur) return;
+  saveTab(); cur = t;
+  ({ file, name, doc, edits, past, future } = t);
+  selShape = mergeFrom = null;
+  $("home").hidden = true; $("editor").hidden = false; $("download").hidden = true;
+  $("vec").innerHTML = $("outl").innerHTML = "";
+  $("palCount").textContent = doc ? doc.palette.length : 0;
+  $("busy").style.display = t.busy ? "grid" : "none";
+  $("orig").onload = () => { if (cur !== t) return; fit(); doc ? refresh() : t.busy || vectorize(); };
+  $("orig").src = t.url;
+  drawTabs();
+}
+function closeTab(t) {
+  const i = tabs.indexOf(t);
+  tabs.splice(i, 1); URL.revokeObjectURL(t.url);
+  if (t !== cur) return drawTabs();
+  cur = null;
+  if (tabs.length) return activate(tabs[Math.min(i, tabs.length - 1)]);
+  $("editor").hidden = true; $("home").hidden = false; file = doc = null; $("vec").innerHTML = $("outl").innerHTML = "";
+  drawTabs();
+}
+function drawTabs() {
+  $("tabs").replaceChildren(...tabs.map(t => {
+    const b = Object.assign(document.createElement("div"), { className: "tab", role: "tab", tabIndex: 0, title: t.name });
+    b.setAttribute("aria-selected", t === cur);
+    b.innerHTML = `<img alt=""><span class="tn"></span>${t.busy ? '<span class="spin" aria-label="Vectorizando"></span>' : ""}<button class="tx" title="Cerrar pestaña" aria-label="Cerrar pestaña"><svg class="i" style="width:13px;height:13px"><use href="#i-x"/></svg></button>`;
+    b.querySelector("img").src = t.url; b.querySelector(".tn").textContent = t.name;
+    b.onclick = e => e.target.closest(".tx") ? closeTab(t) : activate(t);
+    b.onkeydown = e => e.key === "Enter" && activate(t);
+    return b;
+  }));
+}
+$("pick").onclick = $("tabNew").onclick = () => $("file").click();
+$("file").onchange = e => { openFiles(e.target.files); e.target.value = ""; };
 document.addEventListener("dragover", e => { e.preventDefault(); $("drop").classList.add("over"); });
 document.addEventListener("dragleave", () => $("drop").classList.remove("over"));
-document.addEventListener("drop", e => { e.preventDefault(); $("drop").classList.remove("over"); setFile(e.dataTransfer.files[0]); });
-document.addEventListener("paste", e => { const f = [...e.clipboardData.files][0]; f && setFile(f); });
-$("close").onclick = () => { $("editor").hidden = true; $("home").hidden = false; file = doc = null; $("vec").innerHTML = $("outl").innerHTML = ""; };
+document.addEventListener("drop", e => { e.preventDefault(); $("drop").classList.remove("over"); openFiles(e.dataTransfer.files); });
+document.addEventListener("paste", e => { if (!e.target.matches("input, textarea")) openFiles(e.clipboardData.files); });
+document.addEventListener("keydown", e => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "o") { e.preventDefault(); $("file").click(); }
+});
 
 // ---------- panel lateral
 const TITLES = { menu: "Refinar resultado", background: "Fondo", palette: "Paleta", regions: "Regiones", geometry: "Geometría", corners: "Esquinas", quality: "Calidad", ai: "Mejorar con IA" };
@@ -605,18 +659,24 @@ function setAiMode(v, run = true) {
 for (const b of $("aiMode").children) b.onclick = () => setAiMode(b.dataset.v);
 
 async function vectorize() {
-  if (!file) return;
-  $("busy").style.display = "grid";
+  const t = cur;  // el resultado vuelve a su pestaña aunque mientras tanto cambies de pestaña
+  if (!t) return;
+  const my = t.vseq = (t.vseq || 0) + 1;
+  t.busy++; drawTabs();
+  if (t === cur) $("busy").style.display = "grid";
   try {
-    const r = await fetch("/vectorize?" + procQuery(), { method: "POST", body: file });
+    const r = await fetch("/vectorize?" + procQuery(), { method: "POST", body: t.file });
     const j = await r.json();
     if (!r.ok) throw new Error(j.error);
-    doc = j; edits = EMPTY(); past = []; future = []; selShape = null; mergeFrom = null;
+    if (my !== t.vseq) return;  // llegó otra vectorización más reciente de esta pestaña
+    Object.assign(t, { doc: j, edits: EMPTY(), past: [], future: [] });
+    if (t !== cur) return;
+    ({ doc, edits, past, future } = t); selShape = null; mergeFrom = null;
     $("palCount").textContent = doc.palette.length;
     if (doc.ai === "skipped") toast("Imagen grande: se vectorizó sin IA (no ganaría precisión)");
     await refresh();
-  } catch (e) { toast("Error: " + e.message); }
-  finally { $("busy").style.display = "none"; }
+  } catch (e) { toast(`Error en ${t.name}: ${e.message}`); }
+  finally { t.busy--; drawTabs(); if (t === cur && !t.busy) $("busy").style.display = "none"; }
 }
 
 // ---------- ediciones y render
@@ -635,12 +695,12 @@ const PREVIEW = { unit: "none", width: "", height: "", scale: "", aspect: "stret
 let seq = 0;
 async function refresh() {
   if (!doc) return;
-  const my = ++seq;
+  const my = ++seq, t = cur;
   const [svg, outl] = await Promise.all([
     render("svg", { ...PREVIEW, preview: true }).then(r => r.text()),
     view === "outline" ? render("svg", { ...PREVIEW, draw_style: "stroke_edges", stroke_override: true, stroke_color: "#ff3b30", stroke_width: 1 }).then(r => r.text()) : "",
   ]);
-  if (my !== seq) return;
+  if (my !== seq || t !== cur) return;
   $("vec").innerHTML = svg.replace(/^<\?xml[^>]*>/, "");
   $("outl").innerHTML = outl.replace(/^<\?xml[^>]*>/, "");
   if (panel === "palette") drawPalette();
@@ -888,12 +948,12 @@ async function download() {
       if (!window.pywebview?.api?.save) throw new Error("la app no pudo abrir el diálogo de guardado");
       const b64 = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result.split(",")[1]); fr.readAsDataURL(blob); });
       const path = await window.pywebview.api.save(`${name}.${fmt}`, b64);
-      if (path) toast(`Guardado en ${path}`);
+      if (path) { toast(`Guardado en ${path}`); $("download").hidden = true; }
       return;
     }
     const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: `${name}.${fmt}` });
     a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-    toast(`Descargado ${name}.${fmt}`);
+    toast(`Descargado ${name}.${fmt}`); $("download").hidden = true;
   } catch (e) { toast("Error al exportar: " + e.message); }
 }
 $("dGo1").onclick = $("dGo2").onclick = download;

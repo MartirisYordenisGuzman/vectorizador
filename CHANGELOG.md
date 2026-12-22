@@ -1,5 +1,10 @@
 # Cambios
 
+## 1.1.0 — 2026-12-22
+- Pestañas: abre varias imágenes a la vez (botón «Abrir imagen», ⌘O, arrastrar o pegar, también varias juntas);
+  cada pestaña conserva su resultado y sus ediciones y se vectoriza en segundo plano.
+- Tras guardar o descargar se vuelve automáticamente al editor.
+
 ## 1.0.1 — 2026-12-22
 - App de escritorio: «Descargar» abría el vector a pantalla completa en vez del diálogo «Guardar como».
   La política de seguridad de la página impedía a pywebview crear su puente; ahora se permite sólo en la app,

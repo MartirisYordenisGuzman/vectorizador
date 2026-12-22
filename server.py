@@ -43,7 +43,7 @@ import ai
 import fitting
 from PIL import Image, ImageOps
 
-__version__ = "1.0.1"
+__version__ = "1.1.0"
 INDEX = Path(__file__).parent / "index.html"
 
 MAX_BYTES = 25 * 1024 * 1024
