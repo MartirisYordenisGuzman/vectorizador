@@ -43,7 +43,7 @@ import ai
 import fitting
 from PIL import Image, ImageOps
 
-__version__ = "1.1.1"
+__version__ = "1.2.0"
 INDEX = Path(__file__).parent / "index.html"
 
 MAX_BYTES = 25 * 1024 * 1024
@@ -766,7 +766,8 @@ def render_svg(doc, o):
     head = {"svg_1_0": 'version="1.0"', "svg_1_1": 'version="1.1"',
             "svg_tiny_1_2": 'version="1.2" baseProfile="tiny"'}.get(version, 'version="1.1"')
     attrs = [f'xmlns="http://www.w3.org/2000/svg" {head}', f'viewBox="0 0 {iw} {ih}"']
-    if o.bool("fixed_size", False) or adobe or L["unit"] != "none" or any(o.d.get(k) for k in ("width", "height", "scale")):
+    sized = any(o.d.get(k) for k in ("width", "height", "scale"))
+    if o.bool("fixed_size", False) or adobe or L["unit"] != "none" or sized:
         u = "" if L["unit"] in ("none", "px") else L["unit"]
         attrs.append(f'width="{L["W"]:.6g}{u}" height="{L["H"]:.6g}{u}"')
     if L["aspect"] == "stretch":

@@ -1,5 +1,14 @@
 # Cambios
 
+## 1.2.0 — 2026-12-22
+- «Todas (N) en ZIP»: exporta todas las pestañas a la vez, cada una con sus ediciones, en el formato y
+  opciones elegidos.
+- App de escritorio: descargar los modelos de IA fallaba con CERTIFICATE_VERIFY_FAILED; ahora usa los
+  certificados de certifi.
+- SVG con sólo el alto indicado ignoraba el tamaño pedido.
+- Pruebas de exportación: cada formato con cada unidad, tamaño, ajuste, estilo, alineación, versión SVG,
+  nivel DXF y opciones de trazo, validado con lectores independientes; y el ZIP del navegador.
+
 ## 1.1.1 — 2026-12-22
 - Cada pestaña guarda sus propios ajustes (colores, calidad, fondo, IA…); al cambiar de pestaña se restauran
   sin volver a vectorizar, y no quedan selecciones ni paleta de la pestaña anterior.
