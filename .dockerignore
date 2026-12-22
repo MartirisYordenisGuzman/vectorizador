@@ -1,0 +1,16 @@
+.venv
+.git
+.github
+__pycache__
+.pytest_cache
+.ruff_cache
+build
+dist
+modelos_ia
+muestras
+tests
+desktop.py
+packaging
+*.md
+!README.md
+!THIRD_PARTY_NOTICES.md

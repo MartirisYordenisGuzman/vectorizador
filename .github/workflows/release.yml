@@ -1,0 +1,76 @@
+name: Release
+# Se lanza al publicar una etiqueta de versión:  git tag v1.0.0 && git push origin v1.0.0
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-14          # Apple Silicon
+            artifact: Vectorizador-mac-apple-silicon.dmg
+          - os: macos-15-intel    # Mac Intel
+            artifact: Vectorizador-mac-intel.dmg
+          - os: windows-latest
+            artifact: Vectorizador-windows-setup.exe
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements-desktop.txt pytest
+      - run: python -m pytest -q
+      - run: pyinstaller packaging/vectorizador.spec --noconfirm
+      - name: DMG (macOS)
+        if: runner.os == 'macOS'
+        run: hdiutil create -volname Vectorizador -srcfolder dist/Vectorizador.app -ov -format UDZO "${{ matrix.artifact }}"
+      - name: Instalador (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          & $iscc /DVersion=${{ github.ref_name }} packaging\windows.iss
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.artifact }}
+
+  publish:
+    needs: desktop
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: Vectorizador-*
+          generate_release_notes: true
+
+  huggingface:
+    # Opcional: define los secretos HF_TOKEN y HF_SPACE (p. ej. «usuario/vectorizador») en GitHub
+    needs: desktop
+    runs-on: ubuntu-latest
+    env:
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
+      HF_SPACE: ${{ secrets.HF_SPACE }}
+    steps:
+      - uses: actions/checkout@v4
+        if: env.HF_TOKEN != ''
+      - name: Subir al Space
+        if: env.HF_TOKEN != ''
+        run: |
+          git clone "https://user:${HF_TOKEN}@huggingface.co/spaces/${HF_SPACE}" space
+          cp Dockerfile .dockerignore requirements.txt server.py fitting.py ai.py index.html LICENSE THIRD_PARTY_NOTICES.md space/
+          cp packaging/huggingface-README.md space/README.md
+          cd space
+          git config user.name "release-bot" && git config user.email "release-bot@users.noreply.huggingface.co"
+          git add -A && git commit -m "Vectorizador ${GITHUB_REF_NAME}" && git push || echo "Sin cambios"

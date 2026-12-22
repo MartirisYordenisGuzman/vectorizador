@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+build/
+dist/
+modelos_ia/
+.DS_Store
+# imágenes reales del usuario: se usan en pruebas locales, no se publican
+muestras/*
+!muestras/formas.jpg

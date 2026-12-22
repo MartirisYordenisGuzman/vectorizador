@@ -1,0 +1,899 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vectorizador</title>
+<style>
+  :root {
+    --bg:#f5f6f8; --card:#fff; --line:#e3e6eb; --txt:#14171f; --dim:#6b7280;
+    --acc:#4f5bd5; --acc-soft:#eef0fd; --go:#ff5a36; --shadow:0 4px 24px #14171f14, 0 1px 3px #14171f14;
+  }
+  * { box-sizing:border-box; }
+  html, body { height:100%; margin:0; }
+  body { font:14px/1.45 ui-sans-serif, system-ui, sans-serif; background:var(--bg); color:var(--txt); }
+  button, input, select, textarea { font:inherit; color:inherit; }
+  button { cursor:pointer; }
+  [hidden] { display:none !important; }
+  .mono { font-family:ui-monospace, SFMono-Regular, Menlo, monospace; }
+  svg.i { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; flex:none; }
+
+  /* ---------- portada */
+  #home { min-height:100%; display:grid; place-items:center; padding:40px 20px;
+    background-image:linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px);
+    background-size:32px 32px; }
+  .hero { max-width:640px; width:100%; }
+  .eyebrow { font-size:13px; letter-spacing:.14em; color:var(--acc); text-transform:uppercase; }
+  .hero h1 { font-size:clamp(38px, 7vw, 64px); line-height:1.02; letter-spacing:-.035em; margin:14px 0 16px; }
+  .hero p { font-size:18px; color:#4b5563; margin:0 0 28px; }
+  .dropcard { background:var(--card); border:2px dashed #cfd4dc; border-radius:16px; padding:22px; box-shadow:var(--shadow); }
+  .dropcard.over { border-color:var(--acc); background:var(--acc-soft); }
+  .dropcard .top { display:flex; gap:16px; align-items:center; margin-bottom:18px; }
+  .dropcard .ico { width:54px; height:54px; border-radius:12px; background:var(--acc-soft); color:var(--acc); display:grid; place-items:center; }
+  .dropcard strong { font-size:20px; display:block; }
+  kbd { font:12px ui-monospace, monospace; border:1px solid var(--line); border-radius:5px; padding:1px 6px; background:#f9fafb; }
+  .big { width:100%; padding:15px; border:0; border-radius:10px; background:var(--go); color:#fff; font-size:17px; font-weight:600; }
+  .formats { margin-top:16px; padding-top:14px; border-top:1px solid var(--line); font-size:12.5px; color:var(--dim); }
+
+  /* ---------- editor */
+  #editor { position:fixed; inset:0; background:repeating-conic-gradient(#eceef1 0 25%, #fff 0 50%) 0 0/20px 20px; overflow:hidden; }
+  #stage { position:absolute; inset:0; cursor:grab; touch-action:none; }
+  #stage.act { cursor:pointer; }
+  #view { position:absolute; left:0; top:0; transform-origin:0 0; }
+  #view > * { position:absolute; inset:0; width:100%; height:100%; }
+  #vec svg, #outl svg { display:block; width:100%; height:100%; }
+  #outl { pointer-events:none; }
+  #outl path { vector-effect:none; stroke-width:calc(1.25px / var(--z, 1)); }
+  #stage.act #vec path[data-i]:hover { filter:brightness(1.12); }
+  #vec path.sel { stroke:var(--acc); stroke-width:calc(3px / var(--z, 1)); paint-order:stroke; }
+  #divider { position:absolute; width:16px; margin-left:-8px; cursor:ew-resize; z-index:2; }
+  #divider::before { content:""; position:absolute; left:7px; top:0; bottom:0; width:2px; background:var(--acc); }
+  #divider::after { content:""; position:absolute; left:8px; top:50%; width:30px; height:30px; transform:translate(-50%,-50%); border-radius:50%; background:var(--acc) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M9 7l-5 5 5 5M15 7l5 5-5 5'/%3E%3C/svg%3E") center/18px no-repeat; box-shadow:var(--shadow); }
+  .cap { position:absolute; transform:translateX(-50%); font-size:14px; color:#374151; pointer-events:none; white-space:nowrap; z-index:1; }
+
+  .float { position:absolute; background:var(--card); box-shadow:var(--shadow); z-index:5; }
+  #toolbar { left:0; top:0; border-radius:0 0 12px 0; padding:8px 10px; display:flex; gap:8px; align-items:center; }
+  .seg { display:inline-flex; gap:4px; }
+  .seg button, .tbtn { border:1px solid var(--line); background:#fff; border-radius:7px; padding:6px 11px; }
+  .seg button[aria-pressed=true] { border-color:var(--acc); background:var(--acc-soft); color:var(--acc); }
+  .tbtn.icon { padding:6px; border:0; color:var(--acc); background:none; border-radius:7px; }
+  .tbtn.icon:hover { background:var(--acc-soft); }
+  .dl { display:inline-flex; gap:8px; align-items:center; border:0; border-radius:8px; padding:8px 14px; background:var(--go); color:#fff; font-weight:600; }
+  #close { right:0; top:0; border-radius:0 0 0 12px; padding:12px; border:0; color:var(--acc); }
+
+  #side { left:0; top:52px; width:284px; max-height:calc(100% - 52px); border-radius:0 12px 12px 0; display:flex; flex-direction:column; }
+  #side.collapsed { width:auto; }
+  #side.collapsed .sbody, #side.collapsed .sfoot, #side.collapsed h2, #side.collapsed .back { display:none; }
+  .shead { display:flex; align-items:center; gap:8px; padding:12px 14px 4px 16px; flex-wrap:wrap; }
+  .shead h2 { font-size:25px; letter-spacing:-.03em; margin:0; flex:1; font-weight:500; }
+  .back { border:1px solid var(--line); background:#fff; border-radius:6px; padding:3px 8px; font-size:12.5px; color:var(--acc); display:inline-flex; gap:4px; align-items:center; flex-basis:100%; justify-content:flex-start; width:max-content; flex-grow:0; }
+  .sbody { overflow:auto; padding:4px 16px 14px; flex:1; }
+  .sfoot { border-top:1px solid var(--line); padding:12px 16px 14px; display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .sfoot .dl { grid-column:1 / -1; justify-content:center; padding:11px; }
+  .sfoot .tbtn { display:inline-flex; gap:6px; justify-content:center; align-items:center; }
+  .tbtn:disabled { opacity:.45; cursor:default; }
+  .menu { display:flex; flex-direction:column; }
+  .menu button { display:grid; grid-template-columns:30px 1fr 16px; gap:14px; align-items:center; text-align:left; background:none; border:0; padding:13px 4px; border-radius:8px; }
+  .menu button:hover { background:#f8f9fb; }
+  .menu svg.i { width:26px; height:26px; color:var(--acc); }
+  .menu svg.i:last-child { width:16px; height:16px; color:var(--dim); }
+  .menu b { font-size:15.5px; display:flex; gap:8px; align-items:center; }
+  .menu small { color:var(--dim); font-size:12.5px; line-height:1.35; display:block; margin-top:2px; }
+  .badge { font-size:11.5px; font-weight:500; background:#f1f2f5; border:1px solid var(--line); border-radius:20px; padding:0 8px; }
+
+  .grp { padding:12px 0; border-bottom:1px solid var(--line); }
+  .grp:last-child { border-bottom:0; }
+  .lbl { font-size:12.5px; color:var(--dim); margin-bottom:7px; display:flex; justify-content:space-between; }
+  .lbl b { color:var(--txt); font-weight:500; }
+  .chk { display:flex; gap:9px; align-items:center; font-size:13.5px; cursor:pointer; padding:3px 0; }
+  input[type=range] { width:100%; accent-color:var(--acc); }
+  input[type=checkbox] { accent-color:var(--acc); width:16px; height:16px; }
+  select, input[type=number], textarea { border:1px solid var(--line); border-radius:7px; padding:6px 8px; background:#fff; width:100%; }
+  .hint { font-size:12px; color:var(--dim); margin:6px 0 0; }
+  .pill { border:1px solid var(--line); background:#fff; border-radius:7px; padding:6px 10px; }
+  .pill.full { width:100%; }
+
+  /* paleta */
+  #bubbles { position:relative; height:170px; margin:4px 0 6px; }
+  .bub { position:absolute; border-radius:50%; border:0; box-shadow:inset 0 -3px 6px #0002, 0 3px 10px #0002; transform:translate(-50%,-50%); }
+  .bub.off { opacity:.25; }
+  .bub.pick { outline:3px solid var(--acc); outline-offset:3px; }
+  .pmodes { display:flex; gap:4px; }
+  .pmodes button { flex:1; border:1px solid var(--line); background:#fff; border-radius:7px; padding:6px 4px; font-size:12.5px; font-style:italic; }
+  .pmodes button[aria-pressed=true] { border-color:var(--acc); background:var(--acc-soft); color:var(--acc); }
+  .dots { display:flex; flex-wrap:wrap; gap:6px; }
+  .dots button { min-width:26px; height:26px; border-radius:13px; border:1px solid var(--line); background:#fff; font-size:11px; padding:0 6px; }
+  .dots button[aria-pressed=true] { border-color:var(--acc); outline:2px solid var(--acc); outline-offset:1px; }
+  .plist { display:flex; flex-direction:column; gap:2px; margin-top:6px; }
+  .prow { display:flex; align-items:center; gap:8px; padding:4px; border-radius:6px; font-size:12.5px; }
+  .prow:hover { background:#f8f9fb; }
+  .prow.off { opacity:.45; }
+  .sw { width:22px; height:22px; border-radius:5px; border:1px solid #0002; position:relative; overflow:hidden; flex:none; }
+  .sw input { position:absolute; inset:-6px; opacity:0; cursor:pointer; }
+  .prow code { flex:1; }
+  .prow small { color:var(--dim); }
+  .ib { border:0; background:none; color:var(--dim); width:24px; height:24px; border-radius:5px; display:grid; place-items:center; padding:0; }
+  .ib:hover { background:var(--line); color:var(--txt); }
+  .ib svg.i { width:16px; height:16px; }
+  .swr { display:flex; flex-wrap:wrap; gap:5px; }
+  .swr button { width:26px; height:26px; border-radius:6px; border:1px solid #0002; }
+
+  #busy { position:absolute; inset:0; display:none; place-items:center; z-index:8; background:#f5f6f8b0; }
+  #busy span { background:#fff; padding:12px 18px; border-radius:10px; box-shadow:var(--shadow); font-weight:500; }
+  #toast { position:fixed; left:50%; bottom:20px; transform:translateX(-50%); background:#14171f; color:#fff; padding:9px 14px; border-radius:8px; z-index:30; font-size:13px; }
+
+  /* ---------- descarga */
+  #download { position:fixed; inset:0; z-index:20; overflow:auto; padding:40px 20px;
+    background-color:var(--bg); background-image:linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px); background-size:32px 32px; }
+  .dcard { max-width:1000px; margin:0 auto; background:#fff; border-radius:14px; box-shadow:var(--shadow); padding:24px; }
+  .dhead { display:flex; gap:16px; align-items:center; margin-bottom:22px; flex-wrap:wrap; }
+  .thumb { width:64px; height:64px; border-radius:8px; background:repeating-conic-gradient(#eceef1 0 25%, #fff 0 50%) 0 0/12px 12px; overflow:hidden; display:grid; place-items:center; flex:none; }
+  .thumb img { max-width:100%; max-height:100%; }
+  .dhead h2 { margin:0; font-size:22px; }
+  .dhead p { margin:2px 0 0; color:var(--dim); font-size:13px; }
+  .dl.blue { background:var(--acc); padding:12px 22px; font-size:15px; }
+  .sec { font-size:12.5px; color:#374151; margin:18px 0 8px; font-weight:500; }
+  .cards { display:grid; grid-template-columns:repeat(5, 1fr); gap:10px; }
+  .cards.four { grid-template-columns:repeat(4, 1fr); }
+  .opt { position:relative; border:1px solid var(--line); border-radius:8px; background:#fff; padding:22px 10px 12px; text-align:center; }
+  .opt b { display:block; font-weight:500; }
+  .opt small { color:var(--dim); font-size:11.5px; }
+  .cards.four .opt { text-align:left; padding:12px; }
+  .cards.four .opt small { font-size:12px; line-height:1.4; display:block; margin-top:4px; }
+  .opt[aria-pressed=true] { border:2px solid var(--acc); background:var(--acc-soft); }
+  .opt[aria-pressed=true]::after { content:"✓"; position:absolute; top:-9px; right:-9px; width:22px; height:22px; border-radius:50%; background:var(--acc); color:#fff; font-size:12px; display:grid; place-items:center; }
+  .fmtrow { background:#f6f7f9; border-radius:8px; padding:12px 14px; margin-top:16px; display:flex; gap:14px; align-items:center; flex-wrap:wrap; font-size:13px; }
+  .switch { display:inline-flex; gap:8px; align-items:center; cursor:pointer; }
+  details.adv { margin-top:12px; border:1px solid var(--line); border-radius:8px; }
+  details.adv summary { padding:10px 14px; cursor:pointer; display:flex; gap:10px; align-items:center; flex-wrap:wrap; font-weight:500; }
+  .chips { display:flex; gap:5px; flex-wrap:wrap; margin-left:auto; }
+  .chips span { font-size:11.5px; border:1px solid var(--line); border-radius:5px; padding:1px 7px; color:var(--dim); font-weight:400; background:#fff; }
+  .advbody { padding:4px 14px 14px; display:grid; grid-template-columns:repeat(3, 1fr); gap:6px 22px; }
+  .advbody .grp { border:0; padding:8px 0; }
+  .advbody h4 { grid-column:1 / -1; margin:10px 0 0; font-size:11.5px; text-transform:uppercase; letter-spacing:.08em; color:var(--dim); }
+  .row { display:flex; gap:8px; }
+  .aicard { display:flex; align-items:center; justify-content:space-between; gap:10px; border:1px solid var(--line); border-radius:10px; padding:10px 12px; margin-bottom:8px; }
+  .aicard small { display:block; color:#6b7280; font-size:12px; margin-top:2px; }
+  #aiMode button { flex:1; padding:6px 4px; }
+  .aicard > div { min-width:0; }
+  .aicard button { flex:none; }
+  .seg button:disabled { opacity:.45; cursor:not-allowed; }
+  .row > * { flex:1; min-width:0; }
+  .dfoot { display:flex; align-items:center; gap:14px; margin-top:18px; }
+  .dfoot p { margin:0; flex:1; font-size:13px; color:var(--dim); }
+  .dfoot p b { color:var(--txt); }
+  .link { border:0; background:none; color:var(--acc); }
+  @media (max-width:760px) { .cards { grid-template-columns:repeat(3, 1fr); } .cards.four, .advbody { grid-template-columns:1fr 1fr; } #side { width:250px; } }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></symbol>
+  <symbol id="i-dl" viewBox="0 0 24 24"><path d="M12 4v12M7 11l5 5 5-5M4 20h16"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-zin" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4M8 11h6M11 8v6"/></symbol>
+  <symbol id="i-zout" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4M8 11h6"/></symbol>
+  <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V5h4M20 9V5h-4M4 15v4h4M20 15v4h-4M9 12h6"/></symbol>
+  <symbol id="i-one" viewBox="0 0 24 24"><rect x="3.5" y="5.5" width="17" height="13" rx="1.5"/><path d="M8 10l1.5-1v6M14.5 10l1.5-1v6M12 11v.01M12 14v.01"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></symbol>
+  <symbol id="i-coll" viewBox="0 0 24 24"><path d="M12 6l-6 6 6 6M18 6l-6 6 6 6"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3"/></symbol>
+  <symbol id="i-redo" viewBox="0 0 24 24"><path d="M15 14l5-5-5-5M20 9H10a6 6 0 000 12h3"/></symbol>
+  <symbol id="i-bg" viewBox="0 0 24 24"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4"/><path d="M8 16c0-3 2-4 4-4s4 1 4 4M12 12a2.3 2.3 0 100-4.6 2.3 2.3 0 000 4.6z"/></symbol>
+  <symbol id="i-pal" viewBox="0 0 24 24"><path d="M12 3a9 9 0 100 18c1.2 0 1.8-.9 1.4-1.9-.5-1.2.3-2.1 1.5-2.1H17a4 4 0 004-4c0-5-4-10-9-10z"/><circle cx="7.5" cy="11" r="1.3"/><circle cx="10" cy="7" r="1.3"/><circle cx="15" cy="7.5" r="1.3"/></symbol>
+  <symbol id="i-reg" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="1"/><path d="M3.5 12h7v7.5M10.5 4.5V12"/></symbol>
+  <symbol id="i-geo" viewBox="0 0 24 24"><circle cx="7.5" cy="8" r="3.5"/><path d="M14 4.5h6v6h-6zM8 14l4.5 6.5h-9z"/><path d="M17 14l3.5 3.5L17 21l-3.5-3.5z"/></symbol>
+  <symbol id="i-cor" viewBox="0 0 24 24"><path d="M4 20V10a6 6 0 016-6h10"/></symbol>
+  <symbol id="i-ai" viewBox="0 0 24 24"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8zM18.5 15l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z"/></symbol>
+  <symbol id="i-qual" viewBox="0 0 24 24"><path d="M12 3l2.4 5 5.6.8-4 3.9 1 5.5L12 15.6 7 18.2l1-5.5-4-3.9 5.6-.8z"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></symbol>
+  <symbol id="i-eyeoff" viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 6.2A9.8 9.8 0 0112 6c6 0 9.5 6 9.5 6a17 17 0 01-3 3.6M6.4 7.6C4 9.3 2.5 12 2.5 12S6 18 12 18a9 9 0 004-.9"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13"/></symbol>
+  <symbol id="i-reset" viewBox="0 0 24 24"><path d="M4 12a8 8 0 108-8 8.5 8.5 0 00-6 2.5L4 8.5M4 4v4.5h4.5"/></symbol>
+</svg>
+
+<!-- ================= portada ================= -->
+<main id="home">
+  <div class="hero">
+    <div class="eyebrow mono">Convierte imágenes en vectores</div>
+    <h1>Cada curva,<br>trazada con cuidado.</h1>
+    <p>Pasa tus PNG, JPG, GIF y WebP a SVG, PDF, EPS y DXF limpios. Rectas exactas, esquinas nítidas y curvas suaves, listos para imprimir.</p>
+    <div class="dropcard" id="drop">
+      <div class="top">
+        <div class="ico"><svg class="i" style="width:26px;height:26px"><use href="#i-up"/></svg></div>
+        <div><strong>Suelta una imagen para vectorizarla</strong><span style="color:var(--dim)">o pégala con <kbd>⌘ + V</kbd></span></div>
+      </div>
+      <button class="big" id="pick">Vectorizar imagen</button>
+      <div class="formats mono">PNG · JPG · GIF · BMP · WebP → SVG · PDF · EPS · DXF · PNG</div>
+    </div>
+  </div>
+</main>
+
+<!-- ================= editor ================= -->
+<div id="editor" hidden>
+  <div id="stage">
+    <div id="view">
+      <img id="orig" alt="Imagen original" draggable="false">
+      <div id="vec"></div>
+      <div id="outl"></div>
+    </div>
+    <div id="divider" role="slider" aria-label="Comparar original y resultado" tabindex="0"></div>
+    <div class="cap" id="capTop"></div>
+    <div class="cap mono" id="capBot"></div>
+  </div>
+
+  <div class="float" id="toolbar">
+    <div class="seg" id="viewMode" aria-label="Vista">
+      <button data-v="compare" aria-pressed="false">Comparar</button>
+      <button data-v="vector" aria-pressed="true">Vector</button>
+      <button data-v="outline" aria-pressed="false">Contornos</button>
+    </div>
+    <button class="tbtn icon" id="zOut" title="Alejar" aria-label="Alejar"><svg class="i"><use href="#i-zout"/></svg></button>
+    <button class="tbtn icon" id="zIn" title="Acercar" aria-label="Acercar"><svg class="i"><use href="#i-zin"/></svg></button>
+    <button class="tbtn icon" id="zFit" title="Ajustar a la pantalla" aria-label="Ajustar"><svg class="i"><use href="#i-fit"/></svg></button>
+    <button class="tbtn icon" id="z1" title="Tamaño real 1:1" aria-label="1:1"><svg class="i"><use href="#i-one"/></svg></button>
+    <button class="dl" id="dlTop"><svg class="i" style="width:16px;height:16px"><use href="#i-dl"/></svg>Descargar</button>
+  </div>
+  <button class="float" id="close" title="Cerrar y subir otra imagen" aria-label="Cerrar"><svg class="i" style="width:26px;height:26px"><use href="#i-x"/></svg></button>
+
+  <aside class="float" id="side">
+    <div class="shead">
+      <button class="back" id="back" hidden><svg class="i" style="width:14px;height:14px"><use href="#i-left"/></svg>Todas las herramientas</button>
+      <h2 id="sideTitle">Refinar resultado</h2>
+      <button class="tbtn" id="collapse" title="Plegar panel" aria-label="Plegar panel" style="padding:8px"><svg class="i"><use href="#i-coll"/></svg></button>
+    </div>
+    <div class="sbody">
+      <div class="menu" data-panel="menu">
+        <button data-go="background"><svg class="i"><use href="#i-bg"/></svg><span><b>Fondo</b><small>Quita el fondo y corrige qué se conserva.</small></span><svg class="i"><use href="#i-chev"/></svg></button>
+        <button data-go="palette"><svg class="i"><use href="#i-pal"/></svg><span><b>Paleta <span class="badge" id="palCount">0</span></b><small>Elige y edita los colores de toda la imagen.</small></span><svg class="i"><use href="#i-chev"/></svg></button>
+        <button data-go="regions"><svg class="i"><use href="#i-reg"/></svg><span><b>Regiones</b><small>Cambia el color, fusiona o quita regiones sueltas.</small></span><svg class="i"><use href="#i-chev"/></svg></button>
+        <button data-go="geometry"><svg class="i"><use href="#i-geo"/></svg><span><b>Geometría</b><small>Curvas, precisión del ajuste y formas mínimas.</small></span><svg class="i"><use href="#i-chev"/></svg></button>
+        <button data-go="corners"><svg class="i"><use href="#i-cor"/></svg><span><b>Esquinas</b><small>Esquinas nítidas o redondeadas en toda la imagen.</small></span><svg class="i"><use href="#i-chev"/></svg></button>
+        <button data-go="ai"><svg class="i"><use href="#i-ai"/></svg><span><b>Mejorar con IA <span class="badge" id="aiBadge" hidden>activa</span></b><small>Amplía y limpia imágenes pequeñas o borrosas antes de trazar.</small></span><svg class="i"><use href="#i-chev"/></svg></button>
+        <button data-go="quality"><svg class="i"><use href="#i-qual"/></svg><span><b>Calidad</b><small>Alta fidelidad, limpieza de ruido y motor de trazado.</small></span><svg class="i"><use href="#i-chev"/></svg></button>
+      </div>
+
+      <div data-panel="background" hidden>
+        <div class="grp">
+          <label class="chk"><input type="checkbox" id="removeBg" data-proc> Quitar el fondo automáticamente</label>
+          <p class="hint">Detecta el color del borde de la imagen (con todos sus tonos) y lo quita. Los colores de la paleta se reservan para el logo.</p>
+          <label class="chk" style="margin-top:8px"><input type="checkbox" id="bgHoles" checked data-proc> Quitar también los huecos interiores</label>
+          <p class="hint">El interior de letras como «O», «D» o «A» queda transparente.</p>
+        </div>
+        <div class="grp">
+          <div class="lbl">Ajuste manual</div>
+          <p class="hint" style="margin:0 0 10px">Haz clic en las formas de la imagen para marcarlas o desmarcarlas como fondo.</p>
+          <button class="pill full" id="bgReset">Restablecer el fondo</button>
+        </div>
+      </div>
+
+      <div data-panel="palette" hidden>
+        <div id="bubbles" aria-label="Colores de la paleta"></div>
+        <div class="pmodes" id="pmode">
+          <button data-v="edit" aria-pressed="true">Editar</button>
+          <button data-v="merge" aria-pressed="false">Fusionar</button>
+          <button data-v="hide" aria-pressed="false">Ocultar</button>
+        </div>
+        <p class="hint" id="pmodeHint"></p>
+        <div class="grp">
+          <div class="lbl">Número de colores <span class="mono" style="font-size:11px">(reprocesa)</span></div>
+          <div class="dots" id="presets"></div>
+          <label class="chk" style="margin-top:10px"><input type="checkbox" id="gradients" data-proc> Degradados suaves</label>
+        </div>
+        <div class="grp">
+          <details>
+            <summary class="lbl" style="cursor:pointer">Paleta fija (opcional)</summary>
+            <textarea id="palette" rows="3" class="mono" style="font-size:12px" placeholder="#000000; #ffffff; #ff0000 -> #00ff00; #cccccc -> #00000000"></textarea>
+            <button class="pill full" id="applyPalette" style="margin-top:6px">Aplicar paleta</button>
+          </details>
+        </div>
+        <div class="plist" id="plist"></div>
+        <div class="row" style="margin-top:10px;align-items:center">
+          <label class="chk"><input type="checkbox" id="showRemoved"> Ver eliminados</label>
+          <button class="pill" id="resetAll" style="flex:none">Restablecer todo</button>
+        </div>
+      </div>
+
+      <div data-panel="regions" hidden>
+        <p class="hint" id="regHint" style="margin-top:4px">Haz clic en una región de la imagen para editarla.</p>
+        <div id="regBox" hidden>
+          <div class="grp">
+            <div class="lbl">Color</div>
+            <div class="row" style="align-items:center"><span class="sw" id="regSw" style="flex:none;width:32px;height:32px"><input type="color" id="regColor" aria-label="Color de la región"></span><code id="regHex" class="mono"></code></div>
+          </div>
+          <div class="grp">
+            <div class="lbl">Colores vecinos: fusionar con</div>
+            <div class="swr" id="regNear"></div>
+          </div>
+          <div class="grp row">
+            <button class="pill" id="regRemove">Quitar región</button>
+            <button class="pill" id="regReset">Restablecer</button>
+          </div>
+        </div>
+      </div>
+
+      <div data-panel="geometry" hidden>
+        <div class="grp">
+          <label class="chk"><input type="checkbox" id="curves" checked data-proc> Permitir curvas (si no, solo rectas)</label>
+        </div>
+        <div class="grp">
+          <div class="lbl">Ajuste de líneas</div>
+          <div class="seg" id="tolerance" style="display:flex">
+            <button data-v="coarse" aria-pressed="false">Grueso</button><button data-v="medium" aria-pressed="true">Medio</button>
+            <button data-v="fine" aria-pressed="false">Fino</button><button data-v="superfine" aria-pressed="false">Súper</button>
+          </div>
+        </div>
+        <div class="grp">
+          <div class="lbl"><span>Área mínima de forma</span><b id="minAreaV">2 px²</b></div>
+          <input type="range" id="minArea" min="0" max="100" value="2" data-proc>
+        </div>
+        <div class="grp">
+          <div class="lbl">Apilado de formas</div>
+          <select id="stacking" data-proc><option value="cutouts">Recortes (sin solapamiento)</option><option value="stacked">Apiladas (unas sobre otras)</option></select>
+        </div>
+      </div>
+
+      <div data-panel="corners" hidden>
+        <div class="grp">
+          <div class="lbl">Estilo de esquinas</div>
+          <div class="seg" id="corners" style="display:flex">
+            <button data-v="auto" aria-pressed="true">Automático</button><button data-v="sharp" aria-pressed="false">Nítidas</button><button data-v="rounded" aria-pressed="false">Redondeadas</button>
+          </div>
+          <p class="hint">Nítidas convierte en esquina cualquier giro marcado; Redondeadas suaviza casi todos.</p>
+        </div>
+      </div>
+
+      <div data-panel="ai" hidden>
+        <p class="hint">Real-ESRGAN amplía la imagen ×4 con la gráfica de tu equipo antes de vectorizar: bordes más nítidos y puntas mejor definidas en imágenes pequeñas o borrosas. Funciona sin internet y sólo consume recursos mientras se usa.</p>
+        <div class="grp">
+          <div class="lbl">Usar en esta imagen</div>
+          <div class="seg" id="aiMode" style="display:flex"><button data-v="off" aria-pressed="true">Desactivada</button><button data-v="light">Ligero</button><button data-v="full">Completo</button></div>
+        </div>
+        <p class="hint" id="aiWebNote" hidden>En la versión web la IA corre en un servidor compartido sin gráfica: sólo está el modelo Ligero y puede tardar de 10 a 60 s. La <b>app de escritorio</b> (Mac y Windows) usa la gráfica de tu equipo: es mucho más rápida e incluye el modelo Completo.</p>
+        <div class="sec">Modelos</div>
+        <div id="aiModels"></div>
+        <p class="hint" id="aiSource" style="margin-top:10px">Se aplica a imágenes de hasta ~890 × 890 px; las más grandes ya tienen detalle suficiente y se vectorizan sin IA.<span class="dl-src"> Descarga oficial de <span class="mono">xinntao/Real-ESRGAN</span> (v0.2.5.0), verificada con SHA-256.</span></p>
+      </div>
+
+      <div data-panel="quality" hidden>
+        <div class="grp">
+          <label class="chk"><input type="checkbox" id="hifi" data-proc> Alta fidelidad</label>
+          <p class="hint">Conserva texturas, tonos finos y detalles pequeños: para degradados complejos e ilustraciones. Úsalo con «Degradados suaves» y 64–256 colores. El archivo pesa más y tarda algo más; en logos sencillos puede añadir ruido.</p>
+        </div>
+        <div class="grp">
+          <div class="lbl"><span>Limpieza de ruido / JPEG</span><b id="denoiseV">Media</b></div>
+          <input type="range" id="denoise" min="0" max="3" value="2" data-proc>
+        </div>
+        <div class="grp">
+          <div class="lbl">Motor de trazado</div>
+          <select id="engine" data-proc>
+            <option value="auto">Automático</option><option value="potrace">Preciso (rectas y esquinas exactas)</option><option value="vtracer">Rápido (muchos colores)</option>
+          </select>
+        </div>
+      </div>
+    </div>
+    <div class="sfoot">
+      <button class="tbtn" id="undo" disabled><svg class="i" style="width:16px;height:16px"><use href="#i-undo"/></svg>Deshacer</button>
+      <button class="tbtn" id="redo" disabled><svg class="i" style="width:16px;height:16px"><use href="#i-redo"/></svg>Rehacer</button>
+      <button class="dl" id="dlSide"><svg class="i" style="width:16px;height:16px"><use href="#i-dl"/></svg>Descargar</button>
+    </div>
+  </aside>
+  <div id="busy"><span>Vectorizando…</span></div>
+</div>
+
+<!-- ================= descarga ================= -->
+<div id="download" hidden>
+  <div class="dcard">
+    <div class="dhead">
+      <div class="thumb"><img id="dThumb" alt=""></div>
+      <div style="flex:1"><h2>Descargar</h2><p id="dInfo"></p></div>
+      <button class="link" id="dBack">← Volver al editor</button>
+      <button class="dl blue" id="dGo1"><svg class="i" style="width:18px;height:18px"><use href="#i-dl"/></svg>Descargar</button>
+    </div>
+
+    <div class="sec">Formato de archivo</div>
+    <div class="cards" id="fmt">
+      <button class="opt" data-v="svg" aria-pressed="true"><b>SVG</b><small>Web y apps</small></button>
+      <button class="opt" data-v="pdf" aria-pressed="false"><b>PDF</b><small>Documentos</small></button>
+      <button class="opt" data-v="dxf" aria-pressed="false"><b>DXF</b><small>CAD y CNC</small></button>
+      <button class="opt" data-v="eps" aria-pressed="false"><b>EPS</b><small>Impresión clásica</small></button>
+      <button class="opt" data-v="png" aria-pressed="false"><b>PNG</b><small>Mapa de bits</small></button>
+    </div>
+
+    <div class="sec">Optimizar para</div>
+    <div class="cards four" id="preset">
+      <button class="opt" data-v="general" aria-pressed="true"><b>Uso general (predeterminado)</b><small>Formas rellenas sin solaparse, con relleno de huecos. Funciona en casi cualquier programa.</small></button>
+      <button class="opt" data-v="editing" aria-pressed="false"><b>Edición fácil</b><small>Formas apiladas y agrupadas por color: recolorea o borra un color entero de una vez.</small></button>
+      <button class="opt" data-v="cutting" aria-pressed="false"><b>Corte y grabado</b><small>Solo contornos con trazo fino, para cortadoras láser, de vinilo y grabado.</small></button>
+      <button class="opt" data-v="custom" aria-pressed="false"><b>Personalizado</b><small>Tu propia combinación de estilo, apilado y agrupación en Avanzado.</small></button>
+    </div>
+
+    <div class="fmtrow" id="rowSvg">
+      <b>Versión SVG</b>
+      <div class="seg" id="svgVersion"><button data-v="svg_1_0" aria-pressed="false">SVG 1.0</button><button data-v="svg_1_1" aria-pressed="true">SVG 1.1</button><button data-v="svg_tiny_1_2" aria-pressed="false">SVG Tiny 1.2</button><button data-v="adobe" aria-pressed="false">Adobe*</button></div>
+      <label class="switch"><input type="checkbox" id="fixedSize"> Tamaño fijo</label>
+      <span class="hint" style="width:100%;margin:0">* Solo rectas y Bézier cúbicas, lo que Illustrator importa de forma fiable.</span>
+    </div>
+    <div class="fmtrow" id="rowDxf" hidden>
+      <b>Compatibilidad DXF</b>
+      <div class="seg" id="dxfLevel"><button data-v="lines_only" aria-pressed="false">Solo líneas</button><button data-v="lines_and_arcs" aria-pressed="true">Líneas y arcos</button><button data-v="lines_arcs_and_splines" aria-pressed="false">Líneas, arcos y splines</button></div>
+    </div>
+    <div class="fmtrow" id="rowPng" hidden>
+      <b>PNG</b>
+      <label class="switch"><input type="checkbox" id="aliased"> Sin antialiasing (bordes duros)</label>
+      <span class="hint" style="margin:0">Por defecto se renderiza a 4× el tamaño vectorizado.</span>
+    </div>
+
+    <details class="adv" id="adv">
+      <summary>Avanzado <span class="chips" id="chips"></span></summary>
+      <div class="advbody">
+        <h4>Dibujo</h4>
+        <div class="grp"><div class="lbl">Estilo</div>
+          <select id="drawStyle" data-out><option value="fill_shapes">Rellenar formas</option><option value="stroke_shapes">Contornear formas</option><option value="stroke_edges">Contornear bordes</option></select></div>
+        <div class="grp"><div class="lbl">Agrupar</div>
+          <select id="groupBy" data-out><option value="none">Sin agrupar</option><option value="color">Por color</option></select></div>
+        <div class="grp"><div class="lbl">Apilado (reprocesa)</div>
+          <select id="stackingOut" data-out><option value="cutouts">Recortes</option><option value="stacked">Apiladas</option></select></div>
+        <h4>Relleno de huecos</h4>
+        <div class="grp"><label class="chk"><input type="checkbox" id="gapFiller" checked data-out> Activado</label>
+          <label class="chk"><input type="checkbox" id="gapNonScaling" checked data-out> Trazo que no escala</label></div>
+        <div class="grp"><div class="lbl"><span>Grosor</span><b id="gapWidthV">2 px</b></div><input type="range" id="gapWidth" min="0" max="5" step="0.25" value="2" data-out></div>
+        <div></div>
+        <h4>Trazos</h4>
+        <div class="grp"><div class="lbl"><span>Grosor</span><b id="strokeWidthV">1 px</b></div><input type="range" id="strokeWidth" min="0" max="5" step="0.25" value="1" data-out></div>
+        <div class="grp"><label class="chk"><input type="checkbox" id="strokeOverride" data-out> Color fijo</label><input type="color" id="strokeColor" value="#000000" data-out aria-label="Color del trazo" style="width:60px;height:28px;padding:0;border:1px solid var(--line);border-radius:6px"></div>
+        <div class="grp"><label class="chk"><input type="checkbox" id="strokeNonScaling" checked data-out> Trazo que no escala</label></div>
+        <h4>Tamaño</h4>
+        <div class="grp row"><div><div class="lbl">Unidad</div><select id="unit" data-out><option value="none">Sin cambios</option><option value="px">px</option><option value="pt">pt</option><option value="in">in</option><option value="cm">cm</option><option value="mm">mm</option></select></div>
+          <div><div class="lbl">Escala ×</div><input type="number" id="scale" min="0" step="0.1" placeholder="—" data-out></div></div>
+        <div class="grp row"><div><div class="lbl">Ancho</div><input type="number" id="width" min="0" placeholder="auto" data-out></div>
+          <div><div class="lbl">Alto</div><input type="number" id="height" min="0" placeholder="auto" data-out></div></div>
+        <div class="grp row"><div><div class="lbl">DPI entrada</div><input type="number" id="inDpi" min="1" placeholder="72" data-out></div>
+          <div><div class="lbl">DPI salida (PNG)</div><input type="number" id="outDpi" min="1" placeholder="300" data-out></div></div>
+        <div class="grp"><div class="lbl">Proporción</div><select id="aspect" data-out><option value="preserve_inset">Mantener (encajar)</option><option value="preserve_overflow">Mantener (recortar)</option><option value="stretch">Estirar</option></select></div>
+        <div class="grp row"><div><div class="lbl">Alinear X</div><select id="alignX" data-out><option value="0">Izq.</option><option value="0.5" selected>Centro</option><option value="1">Der.</option></select></div>
+          <div><div class="lbl">Alinear Y</div><select id="alignY" data-out><option value="0">Arriba</option><option value="0.5" selected>Centro</option><option value="1">Abajo</option></select></div></div>
+      </div>
+    </details>
+
+    <div class="dfoot">
+      <p>Obtendrás <b id="dName">imagen.svg</b><br><span id="dSum"></span></p>
+      <button class="link" id="dReset">Restablecer</button>
+      <button class="dl blue" id="dGo2"><svg class="i" style="width:18px;height:18px"><use href="#i-dl"/></svg>Descargar</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" role="status" hidden></div>
+<input type="file" id="file" accept="image/*" hidden>
+
+<script>
+const $ = id => document.getElementById(id);
+const UPI = { in: 1, cm: 2.54, mm: 25.4, pt: 72 };
+const EMPTY = () => ({ colorMap: {}, removed: [], hidden: [], shapeColor: {}, hiddenShapes: [] });
+
+let file = null, name = "imagen", doc = null, edits = EMPTY(), past = [], future = [];
+let panel = "menu", pmode = "edit", mergeFrom = null, selShape = null;
+
+// ---------- utilidades
+const toast = msg => { $("toast").textContent = msg; $("toast").hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => $("toast").hidden = true, 2600); };
+const segment = (id, fn) => $(id).addEventListener("click", e => {
+  const b = e.target.closest("button[data-v]"); if (!b) return;
+  [...$(id).querySelectorAll("button[data-v]")].forEach(x => x.setAttribute("aria-pressed", x === b)); fn(b.dataset.v);
+});
+const segVal = id => $(id).querySelector("[aria-pressed=true]")?.dataset.v;
+const setSeg = (id, v) => [...$(id).querySelectorAll("button[data-v]")].forEach(x => x.setAttribute("aria-pressed", x.dataset.v === v));
+const toggle = (arr, v) => arr.includes(v) ? arr.splice(arr.indexOf(v), 1) : arr.push(v);
+const rgbOf = h => [1, 3, 5].map(k => parseInt(h.slice(k, k + 2), 16));
+const dist2 = (a, b) => rgbOf(a).reduce((s, v, k) => s + (v - rgbOf(b)[k]) ** 2, 0);
+
+// ---------- carga
+const setFile = f => {
+  if (!f || !f.type.startsWith("image/")) return toast("Ese archivo no es una imagen");
+  file = f; name = (f.name || "imagen").replace(/\.\w+$/, "");
+  $("home").hidden = true; $("editor").hidden = false;
+  $("orig").onload = () => { doc = null; fit(); vectorize(); };
+  $("orig").src = URL.createObjectURL(f);
+};
+$("pick").onclick = () => $("file").click();
+$("file").onchange = e => { setFile(e.target.files[0]); e.target.value = ""; };
+document.addEventListener("dragover", e => { e.preventDefault(); $("drop").classList.add("over"); });
+document.addEventListener("dragleave", () => $("drop").classList.remove("over"));
+document.addEventListener("drop", e => { e.preventDefault(); $("drop").classList.remove("over"); setFile(e.dataTransfer.files[0]); });
+document.addEventListener("paste", e => { const f = [...e.clipboardData.files][0]; f && setFile(f); });
+$("close").onclick = () => { $("editor").hidden = true; $("home").hidden = false; file = doc = null; $("vec").innerHTML = $("outl").innerHTML = ""; };
+
+// ---------- panel lateral
+const TITLES = { menu: "Refinar resultado", background: "Fondo", palette: "Paleta", regions: "Regiones", geometry: "Geometría", corners: "Esquinas", quality: "Calidad", ai: "Mejorar con IA" };
+function go(p) {
+  panel = p; mergeFrom = null; selShape = null;
+  document.querySelectorAll("[data-panel]").forEach(el => el.hidden = el.dataset.panel !== p);
+  $("sideTitle").textContent = TITLES[p]; $("back").hidden = p === "menu";
+  $("stage").classList.toggle("act", ["background", "regions"].includes(p));
+  if (p === "palette") drawPalette();
+  if (p === "regions") drawRegion();
+  if (p === "ai") loadAi();
+  markSel(); applyView();
+}
+document.querySelectorAll("[data-go]").forEach(b => b.onclick = () => go(b.dataset.go));
+$("back").onclick = () => go("menu");
+$("collapse").onclick = () => $("side").classList.toggle("collapsed");
+
+// ---------- opciones de procesado
+const labelFns = { minArea: v => v + " px²", denoise: v => ["No", "Suave", "Media", "Fuerte"][v], gapWidth: v => v + " px", strokeWidth: v => v + " px" };
+for (const [id, f] of Object.entries(labelFns)) { const u = () => $(id + "V").textContent = f($(id).value); $(id).addEventListener("input", u); u(); }
+let maxColors = 0;
+const PRESETS = [0, 2, 3, 4, 5, 6, 8, 12, 16, 24, 32, 64, 128, 256];
+function drawPresets() {
+  $("presets").innerHTML = "";
+  for (const n of PRESETS) {
+    const b = document.createElement("button");
+    b.textContent = n || "Auto"; b.setAttribute("aria-pressed", n === maxColors);
+    b.onclick = () => { maxColors = n; $("gradients").checked = n >= 64; drawPresets(); vectorize(); };
+    $("presets").append(b);
+  }
+}
+drawPresets();
+document.querySelectorAll("[data-proc]").forEach(el => el.addEventListener("change", () => vectorize()));
+segment("tolerance", () => vectorize());
+segment("corners", () => vectorize());
+$("stacking").addEventListener("change", () => $("stackingOut").value = $("stacking").value);
+$("applyPalette").onclick = () => vectorize();
+
+const procQuery = () => new URLSearchParams({
+  max_colors: maxColors, gradients: $("gradients").checked, palette: $("palette").value.trim(),
+  denoise: $("denoise").value, min_area: $("minArea").value, tolerance: segVal("tolerance"),
+  corners: segVal("corners"), stacking: $("stacking").value, curves: $("curves").checked,
+  remove_background: $("removeBg").checked, background_holes: $("bgHoles").checked, engine: $("engine").value, ai: aiMode,
+  high_fidelity: $("hifi").checked,
+});
+
+// ---------- mejora con IA (Real-ESRGAN): se descarga y se activa sólo si el usuario quiere
+let aiMode = "off", aiInfo = null, aiPoll = null;
+const AI_NAMES = { light: "Ligero", full: "Completo" };
+async function aiCall(path) {
+  const r = await fetch(path, path === "/ai" ? {} : { method: "POST", headers: { "X-Vectorizador": "1" } });
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error);
+  return j;
+}
+async function loadAi(path = "/ai") {
+  try { aiInfo = await aiCall(path); } catch (e) { return toast("Error: " + e.message); }
+  const job = aiInfo.job, busy = job.status === "downloading";
+  if (job.status === "error" && aiPoll?.wasBusy && !busy) toast("No se pudo descargar: " + job.error);
+  $("aiModels").innerHTML = "";
+  for (const [id, m] of Object.entries(aiInfo.models)) {
+    const card = document.createElement("div");
+    card.className = "aicard";
+    const here = busy && job.model === id;
+    card.innerHTML = `<div><b>${AI_NAMES[id]}</b><small></small><small class="mono"></small></div><button class="tbtn"></button>`;
+    card.querySelector("small").textContent = m.description;
+    card.querySelector(".mono").textContent = here ? `Descargando… ${Math.round(job.progress * 100)} %`
+      : m.installed ? `Instalado · ${m.size_mb} MB + motor ${aiInfo.engine_mb} MB` : `No instalado · descarga de ${aiInfo.download_mb} MB`;
+    const btn = card.querySelector("button");
+    btn.textContent = m.installed ? "Quitar" : "Descargar";
+    btn.disabled = busy;
+    btn.hidden = aiInfo.readonly;
+    if (aiInfo.readonly) card.querySelector(".mono").textContent = "Disponible en el servidor";
+    btn.onclick = async () => {
+      if (m.installed) {
+        if (aiMode === id) setAiMode("off");
+        await loadAi("/ai/remove?model=" + id);
+      } else await loadAi("/ai/install?model=" + id);
+    };
+    $("aiModels").append(card);
+  }
+  for (const b of $("aiMode").children) {
+    b.hidden = b.dataset.v !== "off" && !aiInfo.models[b.dataset.v];
+    b.disabled = b.dataset.v !== "off" && !aiInfo.models[b.dataset.v]?.installed;
+  }
+  $("aiWebNote").hidden = !aiInfo.readonly;
+  $("aiSource").querySelector(".dl-src")?.toggleAttribute("hidden", aiInfo.readonly);
+  const wasBusy = aiPoll?.wasBusy;
+  clearTimeout(aiPoll?.t);
+  aiPoll = { wasBusy: busy, t: busy ? setTimeout(() => loadAi(), 700) : null };
+  if (wasBusy && job.status === "done") { setAiMode(job.model); toast(`Modelo ${AI_NAMES[job.model]} listo y activado`); }
+}
+function setAiMode(v, run = true) {
+  aiMode = v;
+  for (const b of $("aiMode").children) b.setAttribute("aria-pressed", b.dataset.v === v);
+  $("aiBadge").hidden = v === "off";
+  if (run) vectorize();
+}
+for (const b of $("aiMode").children) b.onclick = () => setAiMode(b.dataset.v);
+
+async function vectorize() {
+  if (!file) return;
+  $("busy").style.display = "grid";
+  try {
+    const r = await fetch("/vectorize?" + procQuery(), { method: "POST", body: file });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error);
+    doc = j; edits = EMPTY(); past = []; future = []; selShape = null; mergeFrom = null;
+    $("palCount").textContent = doc.palette.length;
+    if (doc.ai === "skipped") toast("Imagen grande: se vectorizó sin IA (no ganaría precisión)");
+    await refresh();
+  } catch (e) { toast("Error: " + e.message); }
+  finally { $("busy").style.display = "none"; }
+}
+
+// ---------- ediciones y render
+const finalColor = (s, i) => edits.shapeColor[i] ?? edits.colorMap[s.c] ?? s.c;
+const editedDoc = () => ({
+  width: doc.width, height: doc.height, dpi: doc.dpi,
+  shapes: doc.shapes.map((s, i) => ({ c: finalColor(s, i), d: s.d,
+    hidden: edits.hiddenShapes.includes(i) || edits.removed.includes(s.c) || edits.hidden.includes(s.c) })),
+});
+async function render(format, extra = {}) {
+  const r = await fetch("/render?format=" + format, { method: "POST", body: JSON.stringify({ ...editedDoc(), options: { ...outOptions(), ...extra } }) });
+  if (!r.ok) throw new Error((await r.json()).error);
+  return r;
+}
+const PREVIEW = { unit: "none", width: "", height: "", scale: "", aspect: "stretch", fixed_size: false, draw_style: "fill_shapes", group_by: "none" };
+let seq = 0;
+async function refresh() {
+  if (!doc) return;
+  const my = ++seq;
+  const [svg, outl] = await Promise.all([
+    render("svg", { ...PREVIEW, preview: true }).then(r => r.text()),
+    view === "outline" ? render("svg", { ...PREVIEW, draw_style: "stroke_edges", stroke_override: true, stroke_color: "#ff3b30", stroke_width: 1 }).then(r => r.text()) : "",
+  ]);
+  if (my !== seq) return;
+  $("vec").innerHTML = svg.replace(/^<\?xml[^>]*>/, "");
+  $("outl").innerHTML = outl.replace(/^<\?xml[^>]*>/, "");
+  if (panel === "palette") drawPalette();
+  if (panel === "regions") drawRegion();
+  markSel(); applyView(); syncHistory();
+}
+const commit = fn => { past.push(JSON.stringify(edits)); future = []; fn(); refresh(); };
+const syncHistory = () => { $("undo").disabled = !past.length; $("redo").disabled = !future.length; };
+$("undo").onclick = () => { if (!past.length) return; future.push(JSON.stringify(edits)); edits = JSON.parse(past.pop()); refresh(); };
+$("redo").onclick = () => { if (!future.length) return; past.push(JSON.stringify(edits)); edits = JSON.parse(future.pop()); refresh(); };
+document.addEventListener("keydown", e => {
+  if (e.target.matches("input, textarea, select") || $("editor").hidden) return;
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") { e.preventDefault(); (e.shiftKey ? $("redo") : $("undo")).click(); }
+  if (e.key === "p") setView(view === "compare" ? "vector" : "compare");
+});
+
+// ---------- paleta
+const curColor = c => edits.colorMap[c] ?? c;
+const HINTS = { edit: "Haz clic en un color para cambiarlo.", merge: "Haz clic en el color a fusionar y luego en el color destino.", hide: "Haz clic en un color para ocultarlo o mostrarlo." };
+segment("pmode", v => { pmode = v; mergeFrom = null; drawPalette(); });
+function drawPalette() {
+  if (!doc) return;
+  $("pmodeHint").textContent = HINTS[pmode];
+  // burbujas: área proporcional a la presencia del color, colocadas en espiral sin solaparse
+  const B = $("bubbles"); B.innerHTML = "";
+  const W = B.clientWidth || 250, H = 170, list = doc.palette.slice(0, 40), placed = [];
+  list.forEach((p, n) => {
+    const r = Math.max(8, 40 * Math.sqrt(p.share / list[0].share) * (list.length > 12 ? .7 : 1));
+    let a = n * 2.4, d = 0, x, y;
+    do { x = W / 2 + Math.cos(a) * d; y = H / 2 + Math.sin(a) * d * .7; d += 1.5; a += .35; }
+    while (d < 400 && placed.some(q => Math.hypot(q.x - x, q.y - y) < q.r + r + 3));
+    placed.push({ x, y, r });
+    const off = edits.removed.includes(p.c) || edits.hidden.includes(p.c);
+    const b = document.createElement("button");
+    b.className = "bub" + (off ? " off" : "") + (mergeFrom === p.c ? " pick" : "");
+    Object.assign(b.style, { left: x + "px", top: y + "px", width: 2 * r + "px", height: 2 * r + "px", background: curColor(p.c) });
+    b.title = `${curColor(p.c)} · ${(p.share * 100).toFixed(1)}%`; b.setAttribute("aria-label", b.title);
+    b.onclick = () => paletteClick(p.c, b);
+    B.append(b);
+  });
+  const L = $("plist"); L.innerHTML = "";
+  for (const p of doc.palette) {
+    const removed = edits.removed.includes(p.c);
+    if (removed && !$("showRemoved").checked) continue;
+    const hidden = edits.hidden.includes(p.c), c = curColor(p.c);
+    const row = document.createElement("div");
+    row.className = "prow" + (removed || hidden ? " off" : "");
+    row.innerHTML = `<span class="sw" style="background:${c}"><input type="color" value="${c}" aria-label="Cambiar ${c}"></span>
+      <code class="mono">${c}${c !== p.c ? ` <span style="color:var(--dim)">← ${p.c}</span>` : ""}</code><small>${(p.share * 100).toFixed(1)}%</small>
+      <button class="ib" data-a="hide" aria-label="${hidden ? "Mostrar" : "Ocultar"}"><svg class="i"><use href="#i-${hidden ? "eyeoff" : "eye"}"/></svg></button>
+      <button class="ib" data-a="rm" aria-label="${removed ? "Restaurar" : "Eliminar"}"><svg class="i"><use href="#i-${removed ? "reset" : "trash"}"/></svg></button>`;
+    row.querySelector("input").onchange = e => commit(() => edits.colorMap[p.c] = e.target.value);
+    row.querySelector("[data-a=hide]").onclick = () => commit(() => toggle(edits.hidden, p.c));
+    row.querySelector("[data-a=rm]").onclick = () => commit(() => toggle(edits.removed, p.c));
+    L.append(row);
+  }
+}
+function paletteClick(c, el) {
+  if (pmode === "hide") return commit(() => toggle(edits.hidden, c));
+  if (pmode === "merge") {
+    if (!mergeFrom) { mergeFrom = c; return drawPalette(); }
+    if (mergeFrom !== c) { const from = mergeFrom; commit(() => edits.colorMap[from] = curColor(c)); }
+    mergeFrom = null; return drawPalette();
+  }
+  const r = el.getBoundingClientRect();
+  const inp = Object.assign(document.createElement("input"), { type: "color", value: curColor(c) });
+  inp.style.cssText = `position:fixed;opacity:0;width:1px;height:1px;left:${r.left}px;top:${r.bottom}px`;
+  document.body.append(inp);
+  inp.onchange = () => { commit(() => edits.colorMap[c] = inp.value); inp.remove(); };
+  inp.onblur = () => setTimeout(() => inp.remove(), 300);
+  inp.click();
+}
+$("showRemoved").onchange = drawPalette;
+$("resetAll").onclick = () => doc && commit(() => edits = EMPTY());
+$("bgReset").onclick = () => doc && commit(() => edits.hiddenShapes = []);
+
+// ---------- regiones
+function markSel() {
+  document.querySelectorAll("#vec path.sel").forEach(p => p.classList.remove("sel"));
+  if (selShape != null && panel === "regions") document.querySelectorAll(`#vec path[data-i="${selShape}"][fill]`).forEach(p => p.classList.add("sel"));
+}
+function drawRegion() {
+  $("regBox").hidden = selShape == null; $("regHint").hidden = selShape != null;
+  if (selShape == null || !doc) return;
+  const c = finalColor(doc.shapes[selShape], selShape);
+  $("regSw").style.background = c; $("regColor").value = c; $("regHex").textContent = c;
+  const near = [...new Set(doc.palette.map(p => curColor(p.c)))].filter(x => x !== c).sort((a, b) => dist2(a, c) - dist2(b, c)).slice(0, 12);
+  $("regNear").innerHTML = "";
+  for (const n of near) {
+    const b = document.createElement("button");
+    b.style.background = n; b.title = "Fusionar con " + n; b.setAttribute("aria-label", b.title);
+    b.onclick = () => { const i = selShape; commit(() => edits.shapeColor[i] = n); };
+    $("regNear").append(b);
+  }
+}
+$("regColor").onchange = e => { const i = selShape; commit(() => edits.shapeColor[i] = e.target.value); };
+$("regRemove").onclick = () => { const i = selShape; selShape = null; commit(() => toggle(edits.hiddenShapes, i)); };
+$("regReset").onclick = () => { const i = selShape; commit(() => { delete edits.shapeColor[i]; edits.hiddenShapes = edits.hiddenShapes.filter(x => x !== i); }); };
+
+// ---------- vista, zoom y desplazamiento
+let view = "vector", z = 1, tx = 0, ty = 0, split = 50;
+const iw = () => doc?.width || $("orig").naturalWidth || 1, ih = () => doc?.height || $("orig").naturalHeight || 1;
+function applyView() {
+  const v = $("view"), cmp = view === "compare";
+  Object.assign(v.style, { width: iw() + "px", height: ih() + "px", transform: `translate(${tx}px,${ty}px) scale(${z})` });
+  v.style.setProperty("--z", z);
+  $("orig").style.visibility = view === "vector" && doc ? "hidden" : "visible";
+  $("orig").style.opacity = view === "outline" ? .5 : 1;
+  $("orig").style.clipPath = cmp ? `inset(0 ${100 - split}% 0 0)` : "none";
+  $("vec").style.visibility = view === "outline" ? "hidden" : "visible";
+  $("vec").style.clipPath = cmp ? `inset(0 0 0 ${split}%)` : "none";
+  $("outl").style.display = view === "outline" ? "block" : "none";
+  $("divider").style.display = cmp && doc ? "block" : "none";
+  Object.assign($("divider").style, { left: tx + iw() * z * split / 100 + "px", top: ty + "px", height: ih() * z + "px" });
+  $("capTop").textContent = { compare: "Original  ·  Resultado", vector: panel === "palette" ? "Vista previa de la paleta" : "Resultado", outline: "Contornos trazados" }[view];
+  $("capBot").textContent = `${iw()} × ${ih()} px`;
+  Object.assign($("capTop").style, { left: tx + iw() * z / 2 + "px", top: ty - 26 + "px" });
+  Object.assign($("capBot").style, { left: tx + iw() * z / 2 + "px", top: ty + ih() * z + 8 + "px" });
+}
+const setView = v => { view = v; setSeg("viewMode", v); v === "outline" ? refresh() : applyView(); };
+segment("viewMode", setView);
+function fit() {
+  const r = $("stage").getBoundingClientRect(), side = $("side").getBoundingClientRect().width;
+  const W = r.width - side - 40, H = r.height - 130;
+  z = Math.min(W / iw(), H / ih());
+  tx = side + 20 + (W - iw() * z) / 2; ty = 70 + (H - ih() * z) / 2; applyView();
+}
+function zoomAt(f, cx, cy) {
+  const r = $("stage").getBoundingClientRect();
+  cx ??= r.width / 2; cy ??= r.height / 2;
+  const nz = Math.min(64, Math.max(0.02, z * f));
+  tx = cx - (cx - tx) * nz / z; ty = cy - (cy - ty) * nz / z; z = nz; applyView();
+}
+$("zFit").onclick = fit; $("z1").onclick = () => zoomAt(1 / z);
+$("zIn").onclick = () => zoomAt(1.4); $("zOut").onclick = () => zoomAt(1 / 1.4);
+$("stage").addEventListener("wheel", e => { e.preventDefault(); const r = $("stage").getBoundingClientRect(); zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
+window.addEventListener("resize", () => file && fit());
+
+let drag = null;
+$("stage").addEventListener("pointerdown", e => {
+  if (!file) return;
+  drag = e.target === $("divider") ? { kind: "split" } : { kind: "pan", x: e.clientX - tx, y: e.clientY - ty, sx: e.clientX, sy: e.clientY, target: e.target };
+  $("stage").setPointerCapture(e.pointerId);
+});
+$("stage").addEventListener("pointermove", e => {
+  if (!drag) return;
+  if (drag.kind === "split") { const r = $("view").getBoundingClientRect(); split = Math.min(100, Math.max(0, (e.clientX - r.left) / r.width * 100)); }
+  else { tx = e.clientX - drag.x; ty = e.clientY - drag.y; }
+  applyView();
+});
+$("stage").addEventListener("pointerup", e => {
+  const d = drag; drag = null;
+  if (!d || d.kind !== "pan" || Math.hypot(e.clientX - d.sx, e.clientY - d.sy) > 4 || !doc) return;
+  // clic sin arrastrar: acción del panel activo sobre la forma
+  const p = d.target.closest?.("#vec path[data-i]");
+  if (!p) { if (panel === "regions") { selShape = null; drawRegion(); markSel(); } return; }
+  const i = +p.dataset.i;
+  if (panel === "background") commit(() => toggle(edits.hiddenShapes, i));
+  else if (panel === "regions") { selShape = i; drawRegion(); markSel(); }
+});
+$("divider").onkeydown = e => { split = Math.max(0, Math.min(100, split + (e.key === "ArrowLeft" ? -5 : e.key === "ArrowRight" ? 5 : 0))); applyView(); };
+
+// ---------- descarga
+let fmt = "svg", preset = "general";
+const PRESET_OPTS = {
+  general: { drawStyle: "fill_shapes", groupBy: "none", stackingOut: "cutouts", gapFiller: true },
+  editing: { drawStyle: "fill_shapes", groupBy: "color", stackingOut: "stacked", gapFiller: false },
+  cutting: { drawStyle: "stroke_shapes", groupBy: "none", stackingOut: "cutouts", gapFiller: false },
+};
+function applyPreset(p) {
+  preset = p; setSeg("preset", p);
+  const o = PRESET_OPTS[p];
+  if (o) { $("drawStyle").value = o.drawStyle; $("groupBy").value = o.groupBy; $("gapFiller").checked = o.gapFiller; $("stackingOut").value = o.stackingOut; }
+  summary();
+}
+segment("fmt", v => { fmt = v; $("rowSvg").hidden = v !== "svg"; $("rowDxf").hidden = v !== "dxf"; $("rowPng").hidden = v !== "png"; summary(); });
+segment("preset", applyPreset);
+segment("svgVersion", () => summary());
+segment("dxfLevel", () => summary());
+document.querySelectorAll("[data-out]").forEach(el => el.addEventListener("change", () => { setSeg("preset", preset = "custom"); summary(); }));
+$("dReset").onclick = () => { ["scale", "width", "height", "inDpi", "outDpi"].forEach(id => $(id).value = ""); $("unit").value = "none"; applyPreset("general"); };
+
+const outOptions = () => {
+  const v = segVal("svgVersion");
+  return {
+    draw_style: $("drawStyle").value, group_by: $("groupBy").value,
+    gap_filler: $("gapFiller").checked, gap_width: +$("gapWidth").value, gap_non_scaling: $("gapNonScaling").checked,
+    stroke_width: +$("strokeWidth").value, stroke_override: $("strokeOverride").checked, stroke_color: $("strokeColor").value,
+    stroke_non_scaling: $("strokeNonScaling").checked,
+    unit: $("unit").value, scale: $("scale").value, width: $("width").value, height: $("height").value,
+    aspect: $("aspect").value, align_x: $("alignX").value, align_y: $("alignY").value, input_dpi: $("inDpi").value,
+    svg_version: v === "adobe" ? "svg_1_1" : v, adobe: v === "adobe", fixed_size: $("fixedSize").checked,
+    dxf_level: segVal("dxfLevel"), aliased: $("aliased").checked,
+  };
+};
+function summary() {
+  const o = outOptions(), styles = { fill_shapes: "Relleno", stroke_shapes: "Contornos", stroke_edges: "Bordes" };
+  const size = o.scale ? `${o.scale}×` : o.width || o.height ? `${o.width || "auto"}×${o.height || "auto"} ${o.unit === "none" ? "" : o.unit}` : "Sin cambios";
+  const chips = [`Tamaño: ${size}`, `Dibujo: ${styles[o.draw_style]}`, `Apilado: ${$("stackingOut").value === "stacked" ? "Apiladas" : "Recortes"}`,
+    `Agrupar: ${o.group_by === "color" ? "Color" : "No"}`, `Ajuste: ${$("tolerance").querySelector("[aria-pressed=true]").textContent}`,
+    o.gap_filler && o.draw_style === "fill_shapes" ? "Relleno de huecos" : "Sin relleno de huecos", `Trazo: ${o.stroke_width}px`];
+  $("chips").innerHTML = chips.map(c => `<span>${c}</span>`).join("");
+  $("dName").textContent = `${name}.${fmt}`;
+  $("dSum").textContent = { general: "Uso general", editing: "Edición fácil", cutting: "Corte y grabado", custom: "Personalizado" }[preset] + " · " + chips.slice(0, 2).join(" · ");
+}
+function openDownload() {
+  if (!doc) return toast("Espera a que termine la vectorización");
+  $("dThumb").src = $("orig").src;
+  $("dInfo").textContent = `${name} · ${doc.width} × ${doc.height} px (${(doc.width * doc.height).toLocaleString("es")} píxeles) · ${doc.shapes.length} formas · ${doc.palette.length} colores`;
+  $("download").hidden = false; summary();
+}
+$("dlTop").onclick = $("dlSide").onclick = openDownload;
+$("dBack").onclick = () => $("download").hidden = true;
+
+function pngSize() {
+  const o = outOptions(), W0 = doc.width, H0 = doc.height;
+  const dpiIn = +o.input_dpi || doc.dpi || 72, dpiOut = +$("outDpi").value || 300;
+  const phys = o.unit in UPI, per = phys ? UPI[o.unit] / dpiIn : 1;
+  let W = +o.width, H = +o.height;
+  if (+o.scale) { W = W0 * o.scale * per; H = H0 * o.scale * per; }
+  else if (W && !H) H = W * H0 / W0;
+  else if (H && !W) W = H * W0 / H0;
+  else if (!W || !H) return [W0 * 4, H0 * 4];  // por defecto, 4× el tamaño vectorizado
+  return phys ? [W / UPI[o.unit] * dpiOut, H / UPI[o.unit] * dpiOut] : [W, H];
+}
+async function download() {
+  try {
+    if ($("stackingOut").value !== $("stacking").value) {  // el apilado cambia el trazado: reprocesa
+      $("stacking").value = $("stackingOut").value; await vectorize();
+    }
+    let blob;
+    if (fmt === "png") {
+      const [w, h] = pngSize().map(v => Math.max(1, Math.round(v)));
+      if (w * h > 16e7) throw new Error("PNG demasiado grande");
+      const svg = await (await render("svg", { fixed_size: true })).text();
+      const img = new Image(); img.src = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" })); await img.decode();
+      const c = Object.assign(document.createElement("canvas"), { width: w, height: h });
+      c.getContext("2d").drawImage(img, 0, 0, w, h);
+      blob = await new Promise(r => c.toBlob(r, "image/png"));
+    } else blob = await (await render(fmt)).blob();
+    if (window.pywebview?.api?.save) {  // app de escritorio: diálogo nativo «Guardar como»
+      const b64 = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result.split(",")[1]); fr.readAsDataURL(blob); });
+      const path = await window.pywebview.api.save(`${name}.${fmt}`, b64);
+      if (path) toast(`Guardado en ${path}`);
+      return;
+    }
+    const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: `${name}.${fmt}` });
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    toast(`Descargado ${name}.${fmt}`);
+  } catch (e) { toast("Error al exportar: " + e.message); }
+}
+$("dGo1").onclick = $("dGo2").onclick = download;
+summary();
+</script>
+</body>
+</html>

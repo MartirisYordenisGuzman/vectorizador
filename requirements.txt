@@ -1,0 +1,7 @@
+# Motor (web y escritorio). Versiones fijadas y probadas: Python 3.9–3.12.
+numpy==2.0.2
+opencv-python-headless==4.12.0.88  # 4.12: ruedas para macOS 13+; la 5.x exige macOS 15
+pillow==11.3.0
+vtracer==1.0.0
+potracer==0.0.4  # GPLv2+: por eso el proyecto es GPL-3.0
+ezdxf==1.4.2
