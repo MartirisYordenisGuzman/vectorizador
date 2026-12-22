@@ -1,5 +1,8 @@
 import io
+import os
 import sys
+
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")  # como en server.py, antes de importar numpy
 from pathlib import Path
 
 import pytest

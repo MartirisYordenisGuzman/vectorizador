@@ -28,7 +28,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-import cv2
+# antes de importar numpy: el paralelismo viene de atender varias peticiones a la vez, y
+# OpenBLAS con sus propios hilos dentro de varios hilos de Python falla en Windows
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+
+import cv2  # noqa: E402
 import ezdxf
 import ezdxf.path
 import numpy as np
@@ -130,10 +134,11 @@ def nearest(lab_px, centers):
     out = np.empty(len(lab_px), np.int32)
     centers = centers.astype(np.float64)
     c2 = (centers ** 2).sum(1)
-    for i in range(0, len(lab_px), 65536):  # errstate: avisos espurios del BLAS de macOS
+    for i in range(0, len(lab_px), 65536):
         x = lab_px[i:i + 65536].astype(np.float64)
-        with np.errstate(all="ignore"):
-            out[i:i + 65536] = np.argmin(c2[None, :] - 2 * x @ centers.T, axis=1)
+        # producto escalar a mano (3 canales): sin BLAS, que falla con varios hilos en Windows
+        dot = x[:, :1] * centers[:, 0] + x[:, 1:2] * centers[:, 1] + x[:, 2:3] * centers[:, 2]
+        out[i:i + 65536] = np.argmin(c2[None, :] - 2 * dot, axis=1)
     return out
 
 
