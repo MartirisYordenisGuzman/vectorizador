@@ -70,7 +70,7 @@ def test_ai_endpoints_need_header(base):
 
 def test_concurrent_requests(base, logo):
     results = []
-    threads = [threading.Thread(target=lambda: results.append(call(base + "/vectorize", logo)[0])) for _ in range(6)]
+    threads = [threading.Thread(target=lambda: results.append(call(base + "/vectorize", logo)[0])) for _ in range(12)]
     [t.start() for t in threads]
     [t.join() for t in threads]
-    assert results == [200] * 6
+    assert results == [200] * 12
