@@ -14,7 +14,7 @@ pytestmark = pytest.mark.skipif(not shutil.which("node"), reason="necesita Node 
 
 
 def test_browser_zip_opens_everywhere(tmp_path):
-    html = (ROOT / "index.html").read_text()
+    html = (ROOT / "index.html").read_text(encoding="utf-8")
     js = re.search(r"\nconst CRC = .*?\n}\n", html, re.S).group(0)  # CRC, crc32 y makeZip
     script = js + """
 const files = [
