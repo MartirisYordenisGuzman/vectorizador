@@ -866,6 +866,7 @@ function pngSize() {
   else if (!W || !H) return [W0 * 4, H0 * 4];  // por defecto, 4× el tamaño vectorizado
   return phys ? [W / UPI[o.unit] * dpiOut, H / UPI[o.unit] * dpiOut] : [W, H];
 }
+const DESKTOP = fetch("/health").then(r => r.json()).then(j => j.desktop).catch(() => false);
 async function download() {
   try {
     if ($("stackingOut").value !== $("stacking").value) {  // el apilado cambia el trazado: reprocesa
@@ -881,7 +882,10 @@ async function download() {
       c.getContext("2d").drawImage(img, 0, 0, w, h);
       blob = await new Promise(r => c.toBlob(r, "image/png"));
     } else blob = await (await render(fmt)).blob();
-    if (window.pywebview?.api?.save) {  // app de escritorio: diálogo nativo «Guardar como»
+    if (window.pywebview || await DESKTOP) {  // app de escritorio: diálogo nativo «Guardar como»
+      // el puente puede tardar un instante; nunca se usa el enlace, que en la app abre el archivo en la ventana
+      for (let i = 0; i < 50 && !window.pywebview?.api?.save; i++) await new Promise(r => setTimeout(r, 100));
+      if (!window.pywebview?.api?.save) throw new Error("la app no pudo abrir el diálogo de guardado");
       const b64 = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result.split(",")[1]); fr.readAsDataURL(blob); });
       const path = await window.pywebview.api.save(`${name}.${fmt}`, b64);
       if (path) toast(`Guardado en ${path}`);

@@ -40,6 +40,7 @@ class Api:
 
 def main():
     os.environ.setdefault("VECTORIZADOR_DATA", str(data_dir()))  # before importing ai
+    os.environ["VECTORIZADOR_DESKTOP"] = "1"  # CSP that lets pywebview build its JS bridge
     import webview
 
     import server

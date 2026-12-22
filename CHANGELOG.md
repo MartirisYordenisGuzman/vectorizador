@@ -1,5 +1,10 @@
 # Cambios
 
+## 1.0.1 — 2026-12-22
+- App de escritorio: «Descargar» abría el vector a pantalla completa en vez del diálogo «Guardar como».
+  La política de seguridad de la página impedía a pywebview crear su puente; ahora se permite sólo en la app,
+  y la interfaz nunca usa en la app el enlace de descarga del navegador.
+
 ## 1.0.0 — 2026-12-22
 Primera versión oficial.
 

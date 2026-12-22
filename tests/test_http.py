@@ -74,3 +74,9 @@ def test_concurrent_requests(base, logo):
     [t.start() for t in threads]
     [t.join() for t in threads]
     assert results == [200] * 12
+
+
+def test_csp_allows_eval_only_on_desktop(monkeypatch):
+    assert "unsafe-eval" not in server.csp()
+    monkeypatch.setenv("VECTORIZADOR_DESKTOP", "1")
+    assert "'unsafe-eval'" in server.csp()  # pywebview crea window.pywebview.api con new Function

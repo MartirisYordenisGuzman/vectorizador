@@ -43,7 +43,7 @@ import ai
 import fitting
 from PIL import Image, ImageOps
 
-__version__ = "1.0.0"
+__version__ = "1.0.1"
 INDEX = Path(__file__).parent / "index.html"
 
 MAX_BYTES = 25 * 1024 * 1024
@@ -945,6 +945,15 @@ QUEUE_WAIT = 120  # s que una petición espera turno antes de responder «ocupad
 log = logging.getLogger("vectorizador")
 
 
+def csp():
+    """Sin recursos externos: la interfaz sólo habla con este servidor. La app de escritorio
+    necesita 'unsafe-eval': pywebview crea su puente con JavaScript (window.pywebview.api)
+    mediante new Function, y sin él no hay diálogo nativo para guardar."""
+    script = "'self' 'unsafe-inline'" + (" 'unsafe-eval'" if os.environ.get("VECTORIZADOR_DESKTOP") == "1" else "")
+    return (f"default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; "
+            f"script-src {script}; frame-ancestors 'self' https://huggingface.co")
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = f"Vectorizador/{__version__}"
     timeout = 60  # conexiones lentas o colgadas no retienen un hilo para siempre
@@ -954,7 +963,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/ai":
             return self._json(200, ai.status())
         if path == "/health":
-            return self._json(200, {"ok": True, "version": __version__})
+            return self._json(200, {"ok": True, "version": __version__,
+                                    "desktop": os.environ.get("VECTORIZADOR_DESKTOP") == "1"})
         if path != "/":
             return self._json(404, {"error": "No encontrado"})
         self._send(200, "text/html; charset=utf-8", INDEX.read_bytes())
@@ -1022,9 +1032,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Referrer-Policy", "no-referrer")
         if ctype.startswith("text/html"):
             # sin recursos externos: la interfaz sólo habla con este servidor
-            self.send_header("Content-Security-Policy",
-                             "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; "
-                             "script-src 'self' 'unsafe-inline'; frame-ancestors 'self' https://huggingface.co")
+            self.send_header("Content-Security-Policy", csp())
         self.end_headers()
         self.wfile.write(body)
 
