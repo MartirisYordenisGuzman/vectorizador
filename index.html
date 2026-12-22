@@ -46,7 +46,8 @@
   .tab .tn { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; }
   .tab .spin { width:12px; height:12px; border:2px solid var(--acc-soft); border-top-color:var(--acc); border-radius:50%; animation:spin .8s linear infinite; flex:none; }
   @keyframes spin { to { transform:rotate(360deg); } }
-  .tab .tx { display:grid; place-items:center; width:20px; height:20px; border-radius:5px; color:var(--dim); }
+  .tab .tx { display:grid; place-items:center; width:22px; height:22px; padding:0; border:0; background:none; border-radius:6px; color:var(--dim); flex:none; overflow:visible; }
+  .tab .tx svg { width:12px; height:12px; overflow:visible; }
   .tab .tx:hover { background:#d9dce3; color:#111; }
   #tabNew { display:flex; align-items:center; gap:6px; height:30px; padding:0 10px; border:0; border-radius:8px; background:none; color:var(--acc); font-weight:500; flex:none; }
   #tabNew:hover { background:var(--acc-soft); }
@@ -504,14 +505,27 @@ const rgbOf = h => [1, 3, 5].map(k => parseInt(h.slice(k, k + 2), 16));
 const dist2 = (a, b) => rgbOf(a).reduce((s, v, k) => s + (v - rgbOf(b)[k]) ** 2, 0);
 
 // ---------- carga
-// cada pestaña guarda su imagen, su resultado y su historial; los ajustes de la izquierda son comunes
-let tabs = [], cur = null;
-const saveTab = () => cur && Object.assign(cur, { file, name, doc, edits, past, future });
+// cada pestaña guarda su imagen, su resultado, su historial y sus ajustes de vectorizado
+let tabs = [], cur = null, DEFAULTS = null;
+const PROC = ["removeBg", "bgHoles", "gradients", "curves", "minArea", "stacking", "hifi", "denoise", "engine", "palette"];
+const getSettings = () => ({
+  ...Object.fromEntries(PROC.map(id => [id, $(id).type === "checkbox" ? $(id).checked : $(id).value])),
+  tolerance: segVal("tolerance"), corners: segVal("corners"), maxColors, aiMode,
+});
+function setSettings(o) {  // sólo pinta los controles: no vuelve a vectorizar
+  for (const id of PROC) { $(id)[$(id).type === "checkbox" ? "checked" : "value"] = o[id]; $(id).dispatchEvent(new Event("input")); }
+  $("stackingOut").value = o.stacking;
+  setSeg("tolerance", o.tolerance); setSeg("corners", o.corners);
+  maxColors = o.maxColors; drawPresets();
+  setAiMode(aiInfo?.models[o.aiMode]?.installed ? o.aiMode : "off", false);  // el modelo pudo quitarse entretanto
+}
+const saveTab = () => cur && Object.assign(cur, { file, name, doc, edits, past, future, settings: getSettings() });
 function openFiles(list) {
   const imgs = [...list].filter(f => f.type.startsWith("image/"));
   if (!imgs.length) return list.length && toast("Ese archivo no es una imagen");
+  DEFAULTS ??= getSettings();  // una pestaña nueva empieza con los ajustes iniciales, no con los de otra
   for (const f of imgs) {
-    const t = { file: f, name: (f.name || "imagen").replace(/\.\w+$/, ""), url: URL.createObjectURL(f),
+    const t = { settings: { ...DEFAULTS }, file: f, name: (f.name || "imagen").replace(/\.\w+$/, ""), url: URL.createObjectURL(f),
                 doc: null, edits: EMPTY(), past: [], future: [], busy: 0 };
     tabs.push(t); activate(t);
   }
@@ -520,9 +534,10 @@ function activate(t) {
   if (t === cur) return;
   saveTab(); cur = t;
   ({ file, name, doc, edits, past, future } = t);
-  selShape = mergeFrom = null;
+  selShape = mergeFrom = null; setSettings(t.settings);
+  if (panel === "regions" || panel === "palette") go(panel);  // repinta el panel abierto con los datos de esta pestaña
   $("home").hidden = true; $("editor").hidden = false; $("download").hidden = true;
-  $("vec").innerHTML = $("outl").innerHTML = "";
+  $("vec").innerHTML = $("outl").innerHTML = $("bubbles").innerHTML = $("plist").innerHTML = "";
   $("palCount").textContent = doc ? doc.palette.length : 0;
   $("busy").style.display = t.busy ? "grid" : "none";
   $("orig").onload = () => { if (cur !== t) return; fit(); doc ? refresh() : t.busy || vectorize(); };
@@ -542,7 +557,7 @@ function drawTabs() {
   $("tabs").replaceChildren(...tabs.map(t => {
     const b = Object.assign(document.createElement("div"), { className: "tab", role: "tab", tabIndex: 0, title: t.name });
     b.setAttribute("aria-selected", t === cur);
-    b.innerHTML = `<img alt=""><span class="tn"></span>${t.busy ? '<span class="spin" aria-label="Vectorizando"></span>' : ""}<button class="tx" title="Cerrar pestaña" aria-label="Cerrar pestaña"><svg class="i" style="width:13px;height:13px"><use href="#i-x"/></svg></button>`;
+    b.innerHTML = `<img alt=""><span class="tn"></span>${t.busy ? '<span class="spin" aria-label="Vectorizando"></span>' : ""}<button class="tx" title="Cerrar pestaña" aria-label="Cerrar pestaña"><svg class="i"><use href="#i-x"/></svg></button>`;
     b.querySelector("img").src = t.url; b.querySelector(".tn").textContent = t.name;
     b.onclick = e => e.target.closest(".tx") ? closeTab(t) : activate(t);
     b.onkeydown = e => e.key === "Enter" && activate(t);

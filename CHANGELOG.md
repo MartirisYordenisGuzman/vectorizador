@@ -1,5 +1,10 @@
 # Cambios
 
+## 1.1.1 — 2026-12-22
+- Cada pestaña guarda sus propios ajustes (colores, calidad, fondo, IA…); al cambiar de pestaña se restauran
+  sin volver a vectorizar, y no quedan selecciones ni paleta de la pestaña anterior.
+- El botón de cerrar pestaña ya no se ve cortado.
+
 ## 1.1.0 — 2026-12-22
 - Pestañas: abre varias imágenes a la vez (botón «Abrir imagen», ⌘O, arrastrar o pegar, también varias juntas);
   cada pestaña conserva su resultado y sus ediciones y se vectoriza en segundo plano.
