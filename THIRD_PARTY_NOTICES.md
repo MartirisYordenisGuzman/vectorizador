@@ -10,6 +10,7 @@
 | [ezdxf](https://github.com/mozman/ezdxf) | exportación DXF | MIT |
 | [pywebview](https://pywebview.flowrl.com) | ventana de la app de escritorio | BSD-3-Clause |
 | [PyInstaller](https://pyinstaller.org) | empaquetado de la app | GPLv2 con excepción para apps empaquetadas |
+| [certifi](https://github.com/certifi/python-certifi) | certificados para descargar los modelos de IA | MPL-2.0 |
 | [Real-ESRGAN ncnn Vulkan](https://github.com/xinntao/Real-ESRGAN) y sus modelos | mejora con IA (opcional) | BSD-3-Clause |
 | [ncnn](https://github.com/Tencent/ncnn) | motor de inferencia de Real-ESRGAN | BSD-3-Clause |
 

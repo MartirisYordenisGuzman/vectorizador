@@ -8,6 +8,7 @@ only the binary and the files of the chosen model are extracted.
 import hashlib
 import os
 import shutil
+import ssl
 import sys
 import subprocess
 import tempfile
@@ -81,13 +82,22 @@ def install(model):
     threading.Thread(target=_install, args=(model,), daemon=True).start()
 
 
+def _tls():
+    """La app empaquetada no ve los certificados del sistema: usa los de certifi si está."""
+    try:
+        import certifi
+    except ImportError:
+        return ssl.create_default_context()
+    return ssl.create_default_context(cafile=certifi.where())
+
+
 def _install(model):
     try:
         DIR.mkdir(exist_ok=True)
         with tempfile.TemporaryDirectory(dir=DIR) as tmp:
             zpath = Path(tmp) / "esrgan.zip"
             h = hashlib.sha256()
-            with urllib.request.urlopen(URL, timeout=60) as r, open(zpath, "wb") as out:
+            with urllib.request.urlopen(URL, timeout=60, context=_tls()) as r, open(zpath, "wb") as out:
                 total = int(r.headers.get("Content-Length") or DOWNLOAD_MB * 1e6)
                 done = 0
                 while chunk := r.read(1 << 16):

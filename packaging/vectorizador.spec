@@ -11,7 +11,7 @@ a = Analysis(
     [str(ROOT / "desktop.py")],
     pathex=[str(ROOT)],
     datas=[(str(ROOT / n), ".") for n in ("index.html", "LICENSE", "THIRD_PARTY_NOTICES.md")],
-    hiddenimports=["server", "ai", "fitting", "potrace"],
+    hiddenimports=["server", "ai", "fitting", "potrace", "certifi"],
     excludes=["tkinter", "pytest", "matplotlib"],
 )
 pyz = PYZ(a.pure)

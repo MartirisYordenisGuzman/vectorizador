@@ -144,6 +144,7 @@
   .dhead h2 { margin:0; font-size:22px; }
   .dhead p { margin:2px 0 0; color:var(--dim); font-size:13px; }
   .dl.blue { background:var(--acc); padding:12px 22px; font-size:15px; }
+  .dl.ghost { background:#fff; color:var(--acc); border:1px solid var(--acc); padding:11px 18px; font-size:15px; }
   .sec { font-size:12.5px; color:#374151; margin:18px 0 8px; font-weight:500; }
   .cards { display:grid; grid-template-columns:repeat(5, 1fr); gap:10px; }
   .cards.four { grid-template-columns:repeat(4, 1fr); }
@@ -476,6 +477,7 @@
     <div class="dfoot">
       <p>Obtendrás <b id="dName">imagen.svg</b><br><span id="dSum"></span></p>
       <button class="link" id="dReset">Restablecer</button>
+      <button class="dl ghost" id="dAll" hidden title="Exporta cada pestaña con estas opciones y las junta en un ZIP"><svg class="i" style="width:18px;height:18px"><use href="#i-dl"/></svg><span></span></button>
       <button class="dl blue" id="dGo2"><svg class="i" style="width:18px;height:18px"><use href="#i-dl"/></svg>Descargar</button>
     </div>
   </div>
@@ -611,12 +613,12 @@ segment("corners", () => vectorize());
 $("stacking").addEventListener("change", () => $("stackingOut").value = $("stacking").value);
 $("applyPalette").onclick = () => vectorize();
 
-const procQuery = () => new URLSearchParams({
-  max_colors: maxColors, gradients: $("gradients").checked, palette: $("palette").value.trim(),
-  denoise: $("denoise").value, min_area: $("minArea").value, tolerance: segVal("tolerance"),
-  corners: segVal("corners"), stacking: $("stacking").value, curves: $("curves").checked,
-  remove_background: $("removeBg").checked, background_holes: $("bgHoles").checked, engine: $("engine").value, ai: aiMode,
-  high_fidelity: $("hifi").checked,
+const procQuery = (s = getSettings()) => new URLSearchParams({
+  max_colors: s.maxColors, gradients: s.gradients, palette: s.palette.trim(),
+  denoise: s.denoise, min_area: s.minArea, tolerance: s.tolerance,
+  corners: s.corners, stacking: s.stacking, curves: s.curves,
+  remove_background: s.removeBg, background_holes: s.bgHoles, engine: s.engine, ai: s.aiMode,
+  high_fidelity: s.hifi,
 });
 
 // ---------- mejora con IA (Real-ESRGAN): se descarga y se activa sólo si el usuario quiere
@@ -673,14 +675,14 @@ function setAiMode(v, run = true) {
 }
 for (const b of $("aiMode").children) b.onclick = () => setAiMode(b.dataset.v);
 
-async function vectorize() {
-  const t = cur;  // el resultado vuelve a su pestaña aunque mientras tanto cambies de pestaña
+async function vectorize(t = cur) {  // el resultado vuelve a su pestaña aunque mientras tanto cambies de pestaña
   if (!t) return;
+  const settings = t === cur ? getSettings() : t.settings;
   const my = t.vseq = (t.vseq || 0) + 1;
   t.busy++; drawTabs();
   if (t === cur) $("busy").style.display = "grid";
   try {
-    const r = await fetch("/vectorize?" + procQuery(), { method: "POST", body: t.file });
+    const r = await fetch("/vectorize?" + procQuery(settings), { method: "POST", body: t.file });
     const j = await r.json();
     if (!r.ok) throw new Error(j.error);
     if (my !== t.vseq) return;  // llegó otra vectorización más reciente de esta pestaña
@@ -695,14 +697,14 @@ async function vectorize() {
 }
 
 // ---------- ediciones y render
-const finalColor = (s, i) => edits.shapeColor[i] ?? edits.colorMap[s.c] ?? s.c;
-const editedDoc = () => ({
-  width: doc.width, height: doc.height, dpi: doc.dpi,
-  shapes: doc.shapes.map((s, i) => ({ c: finalColor(s, i), d: s.d,
-    hidden: edits.hiddenShapes.includes(i) || edits.removed.includes(s.c) || edits.hidden.includes(s.c) })),
+const finalColor = (s, i, e = edits) => e.shapeColor[i] ?? e.colorMap[s.c] ?? s.c;
+const editedDoc = (d = doc, e = edits) => ({
+  width: d.width, height: d.height, dpi: d.dpi,
+  shapes: d.shapes.map((s, i) => ({ c: finalColor(s, i, e), d: s.d,
+    hidden: e.hiddenShapes.includes(i) || e.removed.includes(s.c) || e.hidden.includes(s.c) })),
 });
-async function render(format, extra = {}) {
-  const r = await fetch("/render?format=" + format, { method: "POST", body: JSON.stringify({ ...editedDoc(), options: { ...outOptions(), ...extra } }) });
+async function render(format, extra = {}, d = doc, e = edits) {
+  const r = await fetch("/render?format=" + format, { method: "POST", body: JSON.stringify({ ...editedDoc(d, e), options: { ...outOptions(), ...extra } }) });
   if (!r.ok) throw new Error((await r.json()).error);
   return r;
 }
@@ -926,13 +928,15 @@ function openDownload() {
   $("dThumb").src = $("orig").src;
   $("dInfo").textContent = `${name} · ${doc.width} × ${doc.height} px (${(doc.width * doc.height).toLocaleString("es")} píxeles) · ${doc.shapes.length} formas · ${doc.palette.length} colores`;
   $("download").hidden = false; summary();
+  $("dAll").hidden = tabs.length < 2;
+  $("dAll").querySelector("span").textContent = `Todas (${tabs.length}) en ZIP`;
 }
 $("dlTop").onclick = $("dlSide").onclick = openDownload;
 $("dBack").onclick = () => $("download").hidden = true;
 
-function pngSize() {
-  const o = outOptions(), W0 = doc.width, H0 = doc.height;
-  const dpiIn = +o.input_dpi || doc.dpi || 72, dpiOut = +$("outDpi").value || 300;
+function pngSize(d = doc) {
+  const o = outOptions(), W0 = d.width, H0 = d.height;
+  const dpiIn = +o.input_dpi || d.dpi || 72, dpiOut = +$("outDpi").value || 300;
   const phys = o.unit in UPI, per = phys ? UPI[o.unit] / dpiIn : 1;
   let W = +o.width, H = +o.height;
   if (+o.scale) { W = W0 * o.scale * per; H = H0 * o.scale * per; }
@@ -942,36 +946,93 @@ function pngSize() {
   return phys ? [W / UPI[o.unit] * dpiOut, H / UPI[o.unit] * dpiOut] : [W, H];
 }
 const DESKTOP = fetch("/health").then(r => r.json()).then(j => j.desktop).catch(() => false);
+async function exportBlob(d, e) {
+  if (fmt !== "png") return (await render(fmt, {}, d, e)).blob();
+  const [w, h] = pngSize(d).map(v => Math.max(1, Math.round(v)));
+  if (w * h > 16e7) throw new Error("PNG demasiado grande");
+  const svg = await (await render("svg", { fixed_size: true }, d, e)).text();
+  const img = new Image(); img.src = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" })); await img.decode();
+  const c = Object.assign(document.createElement("canvas"), { width: w, height: h });
+  c.getContext("2d").drawImage(img, 0, 0, w, h); URL.revokeObjectURL(img.src);
+  return new Promise(r => c.toBlob(r, "image/png"));
+}
+async function saveBlob(blob, filename) {  // true si se guardó
+  if (window.pywebview || await DESKTOP) {  // app de escritorio: diálogo nativo «Guardar como»
+    // el puente puede tardar un instante; nunca se usa el enlace, que en la app abre el archivo en la ventana
+    for (let i = 0; i < 50 && !window.pywebview?.api?.save; i++) await new Promise(r => setTimeout(r, 100));
+    if (!window.pywebview?.api?.save) throw new Error("la app no pudo abrir el diálogo de guardado");
+    const b64 = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result.split(",")[1]); fr.readAsDataURL(blob); });
+    const path = await window.pywebview.api.save(filename, b64);
+    if (path) toast(`Guardado en ${path}`);
+    return !!path;
+  }
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: filename });
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  toast(`Descargado ${filename}`);
+  return true;
+}
 async function download() {
   try {
     if ($("stackingOut").value !== $("stacking").value) {  // el apilado cambia el trazado: reprocesa
       $("stacking").value = $("stackingOut").value; await vectorize();
     }
-    let blob;
-    if (fmt === "png") {
-      const [w, h] = pngSize().map(v => Math.max(1, Math.round(v)));
-      if (w * h > 16e7) throw new Error("PNG demasiado grande");
-      const svg = await (await render("svg", { fixed_size: true })).text();
-      const img = new Image(); img.src = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" })); await img.decode();
-      const c = Object.assign(document.createElement("canvas"), { width: w, height: h });
-      c.getContext("2d").drawImage(img, 0, 0, w, h);
-      blob = await new Promise(r => c.toBlob(r, "image/png"));
-    } else blob = await (await render(fmt)).blob();
-    if (window.pywebview || await DESKTOP) {  // app de escritorio: diálogo nativo «Guardar como»
-      // el puente puede tardar un instante; nunca se usa el enlace, que en la app abre el archivo en la ventana
-      for (let i = 0; i < 50 && !window.pywebview?.api?.save; i++) await new Promise(r => setTimeout(r, 100));
-      if (!window.pywebview?.api?.save) throw new Error("la app no pudo abrir el diálogo de guardado");
-      const b64 = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result.split(",")[1]); fr.readAsDataURL(blob); });
-      const path = await window.pywebview.api.save(`${name}.${fmt}`, b64);
-      if (path) { toast(`Guardado en ${path}`); $("download").hidden = true; }
-      return;
-    }
-    const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: `${name}.${fmt}` });
-    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-    toast(`Descargado ${name}.${fmt}`); $("download").hidden = true;
+    if (await saveBlob(await exportBlob(doc, edits), `${name}.${fmt}`)) $("download").hidden = true;
   } catch (e) { toast("Error al exportar: " + e.message); }
 }
+
+// ZIP sin comprimir (los vectores ya son pequeños): cabecera local + directorio central por archivo
+const CRC = Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; });
+const crc32 = b => { let c = ~0; for (const x of b) c = CRC[(c ^ x) & 255] ^ (c >>> 8); return ~c >>> 0; };
+function makeZip(files) {  // [{ name, data: Uint8Array }]
+  const enc = new TextEncoder(), now = new Date(), parts = [], central = [];
+  const time = now.getHours() << 11 | now.getMinutes() << 5 | now.getSeconds() >> 1;
+  const date = (now.getFullYear() - 1980) << 9 | (now.getMonth() + 1) << 5 | now.getDate();
+  let off = 0;
+  for (const f of files) {
+    const n = enc.encode(f.name), crc = crc32(f.data), size = f.data.length;
+    const h = new DataView(new ArrayBuffer(30)), c = new DataView(new ArrayBuffer(46));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x800, true);  // 0x800: nombres UTF-8
+    h.setUint16(10, time, true); h.setUint16(12, date, true);
+    h.setUint32(14, crc, true); h.setUint32(18, size, true); h.setUint32(22, size, true); h.setUint16(26, n.length, true);
+    c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x800, true);
+    c.setUint16(12, time, true); c.setUint16(14, date, true);
+    c.setUint32(16, crc, true); c.setUint32(20, size, true); c.setUint32(24, size, true); c.setUint16(28, n.length, true);
+    c.setUint32(42, off, true);
+    parts.push(h, n, f.data); central.push(c, n);
+    off += 30 + n.length + size;
+  }
+  const csize = central.reduce((s, p) => s + p.byteLength, 0), end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true);
+  end.setUint32(12, csize, true); end.setUint32(16, off, true);
+  return new Blob([...parts, ...central, end], { type: "application/zip" });
+}
+async function downloadAll() {
+  const btn = $("dAll"), label = btn.querySelector("span"), was = label.textContent;
+  btn.disabled = true;
+  try {
+    saveTab();
+    const files = [], used = new Set(), failed = [];
+    for (const [i, t] of tabs.entries()) {
+      label.textContent = `Exportando ${i + 1} de ${tabs.length}…`;
+      if (t.settings.stacking !== $("stackingOut").value) {  // el apilado cambia el trazado: reprocesa esa pestaña
+        t.settings.stacking = $("stackingOut").value;
+        if (t === cur) $("stacking").value = t.settings.stacking;
+        await vectorize(t);
+      }
+      while (t.busy) await new Promise(r => setTimeout(r, 200));  // espera a que termine su vectorizado
+      if (!t.doc) { failed.push(t.name); continue; }
+      let base = t.name, k = 2;
+      while (used.has(base)) base = `${t.name} (${k++})`;
+      used.add(base);
+      files.push({ name: `${base}.${fmt}`, data: new Uint8Array(await (await exportBlob(t.doc, t.edits)).arrayBuffer()) });
+    }
+    if (failed.length) toast(`Sin resultado, no incluidas: ${failed.join(", ")}`);
+    if (files.length && await saveBlob(makeZip(files), `vectorizador-${files.length}-${fmt}.zip`)) $("download").hidden = true;
+  } catch (e) { toast("Error al exportar: " + e.message); }
+  finally { btn.disabled = false; label.textContent = was; }
+}
 $("dGo1").onclick = $("dGo2").onclick = download;
+$("dAll").onclick = downloadAll;
 summary();
 </script>
 </body>
